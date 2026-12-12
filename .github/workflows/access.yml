@@ -103,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "client=$AUTHOR" >> "$GITHUB_OUTPUT"
-          societe=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Nom de la société\r?$/ {getline; gsub(/\r/,""); print; exit}')
+          societe=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Nom de la société/ {while ((getline line) > 0) {gsub(/\r/,"",line); if (line !~ /^[ \t]*$/) {print line; exit}}}')
           echo "societe=$societe" >> "$GITHUB_OUTPUT"
 
       - name: Approve
@@ -125,7 +125,7 @@ jobs:
           # Nom du token par défaut = nom de la société du formulaire (surcharge via /approve <nom>)
           name="$NAME"
           if [ -z "$name" ]; then
-            name=$(printf '%s' "$SOCIETE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
+            name=$(printf '%s' "$SOCIETE" | sed 's/é/e/g; s/è/e/g; s/ê/e/g; s/ë/e/g; s/à/a/g; s/â/a/g; s/ô/o/g; s/î/i/g; s/ï/i/g; s/ù/u/g; s/ç/c/g' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
           fi
           if [ -z "$name" ]; then
             name="acces-$(date -u +%Y-%m)"
@@ -164,8 +164,7 @@ jobs:
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d "$(jq -n --arg l "token-$name" '{labels:["approved",$l]}')"
           curl -sf -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels/pending"
-          curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" -d '{"state":"closed"}'
+          # Pas de fermeture auto : DSO01 ferme l'issue manuellement après avoir envoyé le token.
 
       - name: Reject
         if: steps.parse.outputs.cmd == 'reject'

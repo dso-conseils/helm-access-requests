@@ -1,6 +1,6 @@
 name: Demande d'accès au package Helm OAP
 description: Demander un accès lecture (30 jours) au chart Helm OAP publié sur GHCR
-title: "Demande d'accès Helm OAP - <société>"
+title: "Demande d'accès Helm OAP"
 labels: ["access-request", "pending"]
 body:
   - type: input
@@ -21,22 +21,14 @@ body:
     id: github
     attributes:
       label: Compte GitHub
-      description: Login du compte GitHub à autoriser en lecture sur le package (ex. mon-login-github)
-      placeholder: mon-login-github
+      description: "Laisser vide pour utiliser votre compte connecté (auteur de l'issue). Renseigner un autre login uniquement si l'accès doit être accordé à un compte différent (ex. compte technique CI)."
+      placeholder: compte-technique-ci (optionnel)
     validations:
-      required: true
+      required: false
   - type: textarea
     id: usage
     attributes:
       label: Cas d'usage
       description: Pourquoi avez-vous besoin d'installer OAP ? (environnement, projet)
-    validations:
-      required: true
-  - type: dropdown
-    id: duree
-    attributes:
-      label: Durée d'accès souhaitée
-      options:
-        - 1 mois (standard)
     validations:
       required: true

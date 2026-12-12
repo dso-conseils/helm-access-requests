@@ -80,12 +80,12 @@ jobs:
         id: requester
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
+          AUTHOR: ${{ github.event.issue.user.login }}
         run: |
           set -euo pipefail
           client=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Compte GitHub\r?$/ {getline; gsub(/\r/,""); print; exit}')
-          if [ -z "$client" ]; then
-            echo "::error::Champ 'Compte GitHub' introuvable dans le formulaire."
-            exit 1
+          if [ -z "$client" ] || [ "$client" = "_No response_" ]; then
+            client="$AUTHOR"
           fi
           echo "client=$client" >> "$GITHUB_OUTPUT"
 
@@ -192,10 +192,13 @@ jobs:
           issues=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/search/issues?q=repo:$ORG/helm-access-requests+is:open+label:approved&per_page=100")
           echo "$issues" | jq -r --arg cutoff "$cutoff" \
-            '.items[] | select(.created_at < $cutoff) | [.number, .created_at, .body] | @tsv' > expired.tsv || true
-          while IFS=$'\t' read -r number created body; do
+            '.items[] | select(.created_at < $cutoff) | [.number, .created_at, .body, .user.login] | @tsv' > expired.tsv || true
+          while IFS=$'\t' read -r number created body author; do
             [ -z "$number" ] && continue
             client=$(printf '%s' "$body" | awk 'BEGIN{RS="\r?\n"} /^### Compte GitHub\r?$/ {getline; gsub(/\r/,""); print; exit}')
+            if [ -z "$client" ] || [ "$client" = "_No response_" ]; then
+              client="$author"
+            fi
             echo "Issue #$number ($created): révocation de '$client'"
             curl -s -o /dev/null -w 'revoke HTTP %{http_code}\n' -X DELETE \
               -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \

@@ -5,7 +5,8 @@ Demandes d'accès **lecture seule** (30 jours) au package Helm OAP publié sur
 
 1. Ouvrir une issue via **Issues → New issue → "Demande d'accès au package Helm OAP"**
    (ou directement : https://github.com/dso-conseils/helm-access-requests/issues/new?template=access-request.yml)
-   et remplir le formulaire (société, e-mail, **compte GitHub**, cas d'usage).
+   et remplir le formulaire (société, e-mail, cas d'usage). Votre compte GitHub connecté est
+   utilisé par défaut ; un autre compte (ex. technique CI) peut être indiqué en option.
 2. Vous recevez une notification e-mail à chaque étape.
 3. Après approbation, utiliser le **token qui vous est transmis** avec le nom d'utilisateur
    du registre **`dso-conseils-bot`** (indiqué dans l'issue et dans l'e-mail de notification) :

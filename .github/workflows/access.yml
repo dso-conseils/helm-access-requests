@@ -145,6 +145,7 @@ jobs:
           note: $name
           registry: ghcr.io
           username: $BOT_USER
+          repository: $ORG/oap (permission "Contents: read" — couvre le package lié ghcr.io/$ORG/oap)
           expiration: J+$ACCESS_DAYS
           \`\`\`
 

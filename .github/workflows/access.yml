@@ -16,8 +16,6 @@ concurrency:
 env:
   ORG: dso-conseils
   BOT_USER: dso-conseils-bot
-  PACKAGE: oap
-  CHART: charts/oap-stack
   ACCESS_DAYS: 30
   API: https://api.github.com
 
@@ -45,7 +43,7 @@ jobs:
                 'Merci pour votre demande. Elle est en attente de validation par DSO Conseils.',
                 '',
                 'Vous serez notifié par e-mail à chaque étape (validation, rejet ou demande d\'informations).',
-                'En cas d\'approbation : accès **lecture seule** au package Helm `oci://ghcr.io/dso-conseils/charts/oap-stack`, valable **30 jours**, puis révoqué automatiquement.',
+                'En cas d\'approbation : accès **lecture seule** aux packages publiés sur `ghcr.io/dso-conseils`, valable **30 jours** (expiration automatique du token).',
               ].join('\n'),
             });
 
@@ -97,18 +95,22 @@ jobs:
             fi
           fi
 
-      - name: Requester GitHub login (auteur authentifié de l'issue)
+      - name: Requester (auteur de l'issue + société du formulaire)
         id: requester
         env:
           AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
           set -euo pipefail
           echo "client=$AUTHOR" >> "$GITHUB_OUTPUT"
+          societe=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Nom de la société\r?$/ {getline; gsub(/\r/,""); print; exit}')
+          echo "societe=$societe" >> "$GITHUB_OUTPUT"
 
       - name: Approve
         if: steps.parse.outputs.cmd == 'approve'
         env:
           CLIENT: ${{ steps.requester.outputs.client }}
+          SOCIETE: ${{ steps.requester.outputs.societe }}
           ISSUE: ${{ github.event.issue.number }}
           NAME: ${{ steps.parse.outputs.arg }}
         run: |
@@ -120,34 +122,32 @@ jobs:
           fi
           # Aucun droit direct sur le repo ni par utilisateur : le client recoit un token
           # du compte bot (dso-conseils-bot) dont l'acces au package est gere coté package.
+          # Nom du token par défaut = nom de la société du formulaire (surcharge via /approve <nom>)
           name="$NAME"
           if [ -z "$name" ]; then
-            name="acces-$CLIENT-$(date -u +%Y-%m)"
+            name=$(printf '%s' "$SOCIETE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
           fi
-          name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
           if [ -z "$name" ]; then
-            echo "::error::Nom d'accès invalide après nettoyage."
-            exit 1
+            name="acces-$(date -u +%Y-%m)"
           fi
           body=$(cat <<EOF
-          Accès **approuvé** pour \`$CLIENT\` : lecture seule sur le package GHCR \`ghcr.io/$ORG/$PACKAGE\` (toutes les images du package), valable $ACCESS_DAYS jours, via le token du compte \`$BOT_USER\`.
+          Accès **approuvé** pour \`$CLIENT\` : lecture seule sur les packages publiés sur \`ghcr.io/$ORG\`, valable $ACCESS_DAYS jours (expiration automatique du token), via le token du compte \`$BOT_USER\`.
 
           **Nom de l'accès : \`$name\`** (à utiliser comme nom/note du token).
-          **Nom d'utilisateur du registre GHCR : \`$BOT_USER\`** (obligatoire avec le token remis).
+          **Nom d'utilisateur du registre GHCR : \`$BOT_USER\`**.
 
           Bloc prêt à copier-coller lors de la création du PAT sur \`$BOT_USER\` :
           \`\`\`text
           note: $name
           registry: ghcr.io
           username: $BOT_USER
-          package: $ORG/$PACKAGE (permission read)
           expiration: J+$ACCESS_DAYS
           \`\`\`
 
           Utilisation :
           \`\`\`bash
           helm registry login ghcr.io -u $BOT_USER --password-stdin <<< "<token>"
-          helm pull oci://ghcr.io/$ORG/$CHART --version <X.Y.Z>
+          helm pull oci://ghcr.io/$ORG/<chart> --version <X.Y.Z>
           \`\`\`
           Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
           EOF

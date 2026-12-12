@@ -13,7 +13,7 @@ chart Helm : `oci://ghcr.io/dso-conseils/charts/oap-stack`.
    du registre **`dso-conseils-bot`** (indiqué dans l'issue et dans l'e-mail de notification) :
    ```bash
    helm registry login ghcr.io -u dso-conseils-bot --password-stdin <<< "<token>"
-   helm pull oci://ghcr.io/dso-conseils/charts/oap-stack --version <X.Y.Z>
+   helm pull oci://ghcr.io/dso-conseils/<chart> --version <X.Y.Z>
    ```
    (Variante sans token remis : avec votre propre PAT `read:packages`, utilisez votre propre
    login : `helm registry login ghcr.io -u <votre-login> --password-stdin <<< "$(gh auth token)"`.)

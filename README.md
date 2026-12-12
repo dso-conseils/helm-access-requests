@@ -3,8 +3,6 @@
 Demandes d'accès **lecture seule** (30 jours) au package Helm OAP publié sur
 `oci://ghcr.io/dso-conseils/charts/oap-mandate`.
 
-## Pour le client
-
 1. Ouvrir une issue via **Issues → New issue → "Demande d'accès au package Helm OAP"**
    (ou directement : https://github.com/dso-conseils/helm-access-requests/issues/new?template=access-request.yml)
    et remplir le formulaire (société, e-mail, **compte GitHub**, cas d'usage).
@@ -21,7 +19,5 @@ Demandes d'accès **lecture seule** (30 jours) au package Helm OAP publié sur
 
 > Ce dépôt est public : ne jamais y publier de token, secret ou donnée sensible.
 
-## Administration
-
-La procédure d'administration (validation des demandes, révocation, configuration) est
-interne : elle se trouve dans le dépôt privé `dso-conseils/helm-access-admin`.
+---
+*Administration : dso-conseils/outils*

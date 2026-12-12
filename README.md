@@ -23,7 +23,7 @@ Demandes d'accès **lecture seule** (30 jours) au package Helm OAP publié sur
 
 | Commande | Effet |
 | --- | --- |
-| `/approve` | accorde `read` sur le package au compte GitHub du formulaire, commente les instructions, ferme l'issue (label `approved`) |
+| `/approve [nom]` | accorde `read` sur le package au compte GitHub du formulaire, commente les instructions, ferme l'issue (label `approved`). `nom` (optionnel, défaut `acces-<login>-<AAAA-MM>`, nettoyé et tronqué à 40 caractères) est repris dans le commentaire — donc dans l'e-mail de notification GitHub envoyé au client — et posé comme label `token-<nom>` pour traçabilité. En variante bot, utiliser ce nom comme `note` du fine-grained PAT |
 | `/reject <raison>` | la raison est **obligatoire** (protection anti-clic) ; ferme l'issue (label `rejected`), le client la voit et est notifié |
 | `/more-info <question>` | label `more-info`, le client répond dans l'issue |
 

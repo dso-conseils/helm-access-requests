@@ -16,7 +16,7 @@ concurrency:
 env:
   ORG: dso-conseils
   BOT_USER: dso-conseils-bot
-  REPO: oap-mandate
+  REPO: oap
   CHART: charts/oap-stack
   ACCESS_DAYS: 30
   API: https://api.github.com

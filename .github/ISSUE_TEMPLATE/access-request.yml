@@ -3,6 +3,9 @@ description: Demander un accès lecture (30 jours) au chart Helm OAP publié sur
 title: "Demande d'accès Helm OAP"
 labels: ["access-request", "pending"]
 body:
+  - type: markdown
+    attributes:
+      value: "Cette demande concerne le dépôt **[dso-conseils/oap](https://github.com/dso-conseils/oap)** et son package GHCR associé (`ghcr.io/dso-conseils/oap`)."
   - type: input
     id: societe
     attributes:

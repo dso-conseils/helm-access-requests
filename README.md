@@ -1,7 +1,8 @@
 # helm-access-requests
 
-Demandes d'accès **lecture seule** (30 jours) au package Helm OAP publié sur
-`oci://ghcr.io/dso-conseils/charts/oap-stack`.
+Demandes d'accès **lecture seule** (30 jours) pour le dépôt
+[dso-conseils/oap](https://github.com/dso-conseils/oap) et son package GHCR associé —
+chart Helm : `oci://ghcr.io/dso-conseils/charts/oap-stack`.
 
 1. Ouvrir une issue via **Issues → New issue → "Demande d'accès au package Helm OAP"**
    (ou directement : https://github.com/dso-conseils/helm-access-requests/issues/new?template=access-request.yml)

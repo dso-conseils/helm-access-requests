@@ -17,14 +17,6 @@ body:
       placeholder: contact@societe.fr
     validations:
       required: true
-  - type: input
-    id: github
-    attributes:
-      label: Compte GitHub
-      description: "Laisser vide pour utiliser votre compte connecté (auteur de l'issue). Renseigner un autre login uniquement si l'accès doit être accordé à un compte différent (ex. compte technique CI)."
-      placeholder: compte-technique-ci (optionnel)
-    validations:
-      required: false
   - type: textarea
     id: usage
     attributes:

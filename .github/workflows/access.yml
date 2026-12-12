@@ -76,18 +76,13 @@ jobs:
             echo "no command" >&2
           fi
 
-      - name: Extract requester GitHub login
+      - name: Requester GitHub login (auteur authentifié de l'issue)
         id: requester
         env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
           AUTHOR: ${{ github.event.issue.user.login }}
         run: |
           set -euo pipefail
-          client=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Compte GitHub\r?$/ {getline; gsub(/\r/,""); print; exit}')
-          if [ -z "$client" ] || [ "$client" = "_No response_" ]; then
-            client="$AUTHOR"
-          fi
-          echo "client=$client" >> "$GITHUB_OUTPUT"
+          echo "client=$AUTHOR" >> "$GITHUB_OUTPUT"
 
       - name: Approve
         if: steps.parse.outputs.cmd == 'approve'
@@ -195,10 +190,7 @@ jobs:
             '.items[] | select(.created_at < $cutoff) | [.number, .created_at, .body, .user.login] | @tsv' > expired.tsv || true
           while IFS=$'\t' read -r number created body author; do
             [ -z "$number" ] && continue
-            client=$(printf '%s' "$body" | awk 'BEGIN{RS="\r?\n"} /^### Compte GitHub\r?$/ {getline; gsub(/\r/,""); print; exit}')
-            if [ -z "$client" ] || [ "$client" = "_No response_" ]; then
-              client="$author"
-            fi
+            client="$author"
             echo "Issue #$number ($created): révocation de '$client'"
             curl -s -o /dev/null -w 'revoke HTTP %{http_code}\n' -X DELETE \
               -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \

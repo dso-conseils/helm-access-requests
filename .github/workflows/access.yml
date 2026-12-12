@@ -16,8 +16,8 @@ concurrency:
 env:
   ORG: dso-conseils
   BOT_USER: dso-conseils-bot
-  PACKAGE_TYPE: container
-  PACKAGE_PATH: charts%2Foap-mandate
+  REPO: oap-mandate
+  CHART: charts/oap-stack
   ACCESS_DAYS: 30
   API: https://api.github.com
 
@@ -45,7 +45,7 @@ jobs:
                 'Merci pour votre demande. Elle est en attente de validation par DSO Conseils.',
                 '',
                 'Vous serez notifié par e-mail à chaque étape (validation, rejet ou demande d\'informations).',
-                'En cas d\'approbation : accès **lecture seule** au package Helm `oci://ghcr.io/dso-conseils/charts/oap-mandate`, valable **30 jours**, puis révoqué automatiquement.',
+                'En cas d\'approbation : accès **lecture seule** au package Helm `oci://ghcr.io/dso-conseils/charts/oap-stack`, valable **30 jours**, puis révoqué automatiquement.',
               ].join('\n'),
             });
 
@@ -118,9 +118,10 @@ jobs:
             echo "::error::Le compte GitHub '$CLIENT' n'existe pas (HTTP $code)."
             exit 1
           fi
+          # Droit 'pull' sur le repo : le package GHCR lié au repo hérite des permissions du repo
           curl -sf -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE_PATH/permissions/users/$CLIENT" \
-            -d '{"permission":"read"}'
+            "$API/repos/$ORG/$REPO/collaborators/$CLIENT" \
+            -d '{"permission":"pull"}'
           name="$NAME"
           if [ -z "$name" ]; then
             name="acces-$CLIENT-$(date -u +%Y-%m)"
@@ -131,7 +132,7 @@ jobs:
             exit 1
           fi
           body=$(cat <<EOF
-          Accès **approuvé** pour le compte GitHub \`$CLIENT\` : lecture seule sur \`ghcr.io/$ORG/charts/oap-mandate\`, valable $ACCESS_DAYS jours.
+          Accès **approuvé** pour le compte GitHub \`$CLIENT\` : lecture seule (pull) sur le repo \`$ORG/$REPO\` et le package GHCR associé, valable $ACCESS_DAYS jours.
 
           **Nom de l'accès : \`$name\`** (à utiliser comme nom/note du token).
           **Nom d'utilisateur du registre GHCR : \`$BOT_USER\`** (obligatoire avec le token remis).
@@ -141,14 +142,14 @@ jobs:
           note: $name
           registry: ghcr.io
           username: $BOT_USER
-          package: $ORG/charts/oap-mandate (permission read)
+          package: $ORG/$REPO (permission read)
           expiration: J+$ACCESS_DAYS
           \`\`\`
 
           Utilisation :
           \`\`\`bash
           helm registry login ghcr.io -u $BOT_USER --password-stdin <<< "<token>"
-          helm pull oci://ghcr.io/$ORG/charts/oap-mandate --version <X.Y.Z>
+          helm pull oci://ghcr.io/$ORG/$CHART --version <X.Y.Z>
           \`\`\`
           Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
           EOF
@@ -224,7 +225,7 @@ jobs:
             echo "Issue #$number ($created): révocation de '$client'"
             curl -s -o /dev/null -w 'revoke HTTP %{http_code}\n' -X DELETE \
               -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE_PATH/permissions/users/$client"
+              "$API/repos/$ORG/$REPO/collaborators/$client"
             msg="Accès révoqué : la durée de ${ACCESS_DAYS} jours est écoulée (demande du $created). Pour un nouvel accès, ouvrez une nouvelle demande."
             curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               "$API/repos/$ORG/helm-access-requests/issues/$number/comments" -d "$(jq -n --arg b "$msg" '{body:$b}')"

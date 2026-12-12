@@ -21,4 +21,4 @@ body:
     id: usage
     attributes:
       label: Cas d'usage (facultatif)
-      description: Décrivez brièvement votre besoin (environnement, projet) en quelques lignes, afin de vérifier que l'application OAP correspond bien à votre cas d'usage.
+      description: "Champ libre : questions, demandes de précisions ou de renseignements, ou toute autre demande."

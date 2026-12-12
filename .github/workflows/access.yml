@@ -2,7 +2,7 @@ name: Helm access request
 
 on:
   issues:
-    types: [opened]
+    types: [opened, labeled]
   issue_comment:
     types: [created]
   workflow_dispatch:
@@ -23,7 +23,7 @@ env:
 
 jobs:
   triage:
-    if: github.event_name == 'issues'
+    if: github.event_name == 'issues' && github.event.action == 'opened'
     runs-on: ubuntu-24.04
     permissions:
       issues: write
@@ -50,7 +50,9 @@ jobs:
             });
 
   command:
-    if: github.event_name == 'issue_comment'
+    if: >-
+      github.event_name == 'issue_comment' ||
+      (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved')
     runs-on: ubuntu-24.04
     permissions:
       issues: write
@@ -61,19 +63,38 @@ jobs:
       - name: Parse command
         id: parse
         env:
+          EVENT: ${{ github.event_name }}
           COMMENT: ${{ github.event.comment.body }}
           ASSOCIATION: ${{ github.event.comment.author_association }}
+          SENDER: ${{ github.event.sender.login }}
+          LABEL: ${{ github.event.label.name }}
         run: |
           set -euo pipefail
-          if [ "$ASSOCIATION" != "OWNER" ]; then
-            echo "::error::Seul le propriétaire de l'organisation peut exécuter des commandes (/approve, /reject, /more-info)."
-            exit 1
-          fi
-          if [[ "$COMMENT" =~ ^/(approve|reject|more-info)([[:space:]]+([\s\S]*))?$ ]]; then
-            echo "cmd=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-            echo "arg=${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "issues" ]; then
+            # Approbation par label 'approved' : vérifier que l'acteur est OWNER de l'org
+            if [ "$LABEL" != "approved" ]; then
+              echo "label ignore" >&2
+              exit 0
+            fi
+            role=$(curl -s -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$API/orgs/$ORG/memberships/$SENDER" | jq -r '.role // empty')
+            if [ "$role" != "owner" ]; then
+              echo "::error::Seul un OWNER de l'organisation peut approuver via le label 'approved'."
+              exit 1
+            fi
+            echo "cmd=approve" >> "$GITHUB_OUTPUT"
+            echo "arg=" >> "$GITHUB_OUTPUT"
           else
-            echo "no command" >&2
+            if [ "$ASSOCIATION" != "OWNER" ]; then
+              echo "::error::Seul le propriétaire de l'organisation peut exécuter des commandes (/approve, /reject, /more-info)."
+              exit 1
+            fi
+            if [[ "$COMMENT" =~ ^/(approve|reject|more-info)([[:space:]]+([\s\S]*))?$ ]]; then
+              echo "cmd=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+              echo "arg=${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
+            else
+              echo "no command" >&2
+            fi
           fi
 
       - name: Requester GitHub login (auteur authentifié de l'issue)
@@ -114,6 +135,15 @@ jobs:
 
           **Nom de l'accès : \`$name\`** (à utiliser comme nom/note du token).
           **Nom d'utilisateur du registre GHCR : \`$BOT_USER\`** (obligatoire avec le token remis).
+
+          Bloc prêt à copier-coller lors de la création du PAT sur \`$BOT_USER\` :
+          \`\`\`text
+          note: $name
+          registry: ghcr.io
+          username: $BOT_USER
+          package: $ORG/charts/oap-mandate (permission read)
+          expiration: J+$ACCESS_DAYS
+          \`\`\`
 
           Utilisation :
           \`\`\`bash

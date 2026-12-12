@@ -16,7 +16,6 @@ concurrency:
 env:
   ORG: dso-conseils
   BOT_USER: dso-conseils-bot
-  PACKAGE_TYPE: container
   PACKAGE: oap
   CHART: charts/oap-stack
   ACCESS_DAYS: 30
@@ -114,15 +113,13 @@ jobs:
           NAME: ${{ steps.parse.outputs.arg }}
         run: |
           set -euo pipefail
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" "$API/users/$CLIENT")
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API/users/$CLIENT")
           if [ "$code" != "200" ]; then
             echo "::error::Le compte GitHub '$CLIENT' n'existe pas (HTTP $code)."
             exit 1
           fi
-          # Droit read directement sur le package GHCR (toutes les images du package)
-          curl -sf -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE/permissions/users/$CLIENT" \
-            -d '{"permission":"read"}'
+          # Aucun droit direct sur le repo ni par utilisateur : le client recoit un token
+          # du compte bot (dso-conseils-bot) dont l'acces au package est gere coté package.
           name="$NAME"
           if [ -z "$name" ]; then
             name="acces-$CLIENT-$(date -u +%Y-%m)"
@@ -133,7 +130,7 @@ jobs:
             exit 1
           fi
           body=$(cat <<EOF
-          Accès **approuvé** pour le compte GitHub \`$CLIENT\` : lecture seule sur le package GHCR \`ghcr.io/$ORG/$PACKAGE\` (toutes les images du package), valable $ACCESS_DAYS jours.
+          Accès **approuvé** pour \`$CLIENT\` : lecture seule sur le package GHCR \`ghcr.io/$ORG/$PACKAGE\` (toutes les images du package), valable $ACCESS_DAYS jours, via le token du compte \`$BOT_USER\`.
 
           **Nom de l'accès : \`$name\`** (à utiliser comme nom/note du token).
           **Nom d'utilisateur du registre GHCR : \`$BOT_USER\`** (obligatoire avec le token remis).
@@ -209,9 +206,8 @@ jobs:
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
-      ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
     steps:
-      - name: Revoke expired approvals
+      - name: Mark expired approvals
         run: |
           set -euo pipefail
           cutoff=$(date -u -d "-${ACCESS_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
@@ -223,11 +219,8 @@ jobs:
           while IFS=$'\t' read -r number created body author; do
             [ -z "$number" ] && continue
             client="$author"
-            echo "Issue #$number ($created): révocation de '$client'"
-            curl -s -o /dev/null -w 'revoke HTTP %{http_code}\n' -X DELETE \
-              -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE/permissions/users/$client"
-            msg="Accès révoqué : la durée de ${ACCESS_DAYS} jours est écoulée (demande du $created). Pour un nouvel accès, ouvrez une nouvelle demande."
+            echo "Issue #$number ($created): expiration de '$client' (le token PAT expire seul a J+$ACCESS_DAYS)"
+            msg="Accès terminé : la durée de ${ACCESS_DAYS} jours est écoulée (demande du $created). Le token remis a expiré automatiquement. Pour un nouvel accès, ouvrez une nouvelle demande."
             curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               "$API/repos/$ORG/helm-access-requests/issues/$number/comments" -d "$(jq -n --arg b "$msg" '{body:$b}')"
             curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \

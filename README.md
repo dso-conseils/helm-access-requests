@@ -6,8 +6,8 @@ chart Helm : `oci://ghcr.io/dso-conseils/charts/oap-stack`.
 
 1. Ouvrir une issue via **Issues → New issue → "Demande d'accès au package Helm OAP"**
    (ou directement : https://github.com/dso-conseils/helm-access-requests/issues/new?template=access-request.yml)
-   et remplir le formulaire (société, e-mail, cas d'usage). L'accès est accordé uniquement
-   à votre compte GitHub connecté (auteur de l'issue).
+   et remplir le formulaire (société, e-mail, cas d'usage). L'accès est accordé au compte
+   GitHub connecté (auteur de l'issue) : aucun droit n'est donné sur les repos privés.
 2. Vous recevez une notification e-mail à chaque étape.
 3. Après approbation, utiliser le **token qui vous est transmis** avec le nom d'utilisateur
    du registre **`dso-conseils-bot`** (indiqué dans l'issue et dans l'e-mail de notification) :

@@ -15,6 +15,7 @@ concurrency:
 
 env:
   ORG: dso-conseils
+  BOT_USER: dso-conseils-bot
   PACKAGE_TYPE: container
   PACKAGE_PATH: charts%2Foap-mandate
   ACCESS_DAYS: 30
@@ -116,12 +117,12 @@ jobs:
           body=$(cat <<EOF
           Accès **approuvé** pour le compte GitHub \`$CLIENT\` : lecture seule sur \`ghcr.io/$ORG/charts/oap-mandate\`, valable $ACCESS_DAYS jours.
 
-          **Nom de l'accès : \`$name\`** (à utiliser comme nom/note du token côté client).
+          **Nom de l'accès : \`$name\`** (à utiliser comme nom/note du token).
+          **Nom d'utilisateur du registre GHCR : \`$BOT_USER\`** (obligatoire avec le token remis).
 
           Utilisation :
           \`\`\`bash
-          gh auth login                      # ou PAT classique avec le scope read:packages
-          helm registry login ghcr.io -u $CLIENT --password-stdin <<< "\$(gh auth token)"
+          helm registry login ghcr.io -u $BOT_USER --password-stdin <<< "<token>"
           helm pull oci://ghcr.io/$ORG/charts/oap-mandate --version <X.Y.Z>
           \`\`\`
           Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.

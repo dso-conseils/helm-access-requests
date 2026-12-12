@@ -105,12 +105,15 @@ jobs:
           echo "client=$AUTHOR" >> "$GITHUB_OUTPUT"
           societe=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Nom de la société/ {while ((getline line) > 0) {gsub(/\r/,"",line); if (line !~ /^[ \t]*$/) {print line; exit}}}')
           echo "societe=$societe" >> "$GITHUB_OUTPUT"
+          email=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### E-mail de contact/ {while ((getline line) > 0) {gsub(/\r/,"",line); if (line !~ /^[ \t]*$/) {print line; exit}}}')
+          echo "email=$email" >> "$GITHUB_OUTPUT"
 
       - name: Approve
         if: steps.parse.outputs.cmd == 'approve'
         env:
           CLIENT: ${{ steps.requester.outputs.client }}
           SOCIETE: ${{ steps.requester.outputs.societe }}
+          EMAIL: ${{ steps.requester.outputs.email }}
           ISSUE: ${{ github.event.issue.number }}
           NAME: ${{ steps.parse.outputs.arg }}
         run: |
@@ -129,6 +132,10 @@ jobs:
             name="acces-${soc}-$(date -u +%Y-%m)"
           fi
           name=$(printf '%s' "$name" | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
+          mail_txt=$(printf 'Bonjour,\n\nVotre demande d\'accès a été approuvée.\n\nNom d\'utilisateur du registre GHCR : %s\nToken (valable %s jours, à conserver en lieu sûr) : <valeur-du-token>\nNom de l\'accès : %s\n\nhelm registry login ghcr.io -u %s --password-stdin <<< "<valeur-du-token>"\nhelm pull oci://ghcr.io/%s/<chart> --version <X.Y.Z>\n\nNe placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.\n\nCordialement,\nDSO Conseils' "$BOT_USER" "$ACCESS_DAYS" "$name" "$BOT_USER" "$ORG")
+          body_enc=$(printf '%s' "$mail_txt" | jq -rn --arg b "$mail_txt" '$b|@uri')
+          subj_enc=$(jq -rn --arg b "Acces approuve - $name" '$b|@uri')
+          mailto="mailto:$EMAIL?subject=$subj_enc&body=$body_enc"
           body=$(cat <<EOF
           Accès **approuvé** pour \`$CLIENT\` : lecture seule sur les packages publiés sur \`ghcr.io/$ORG\`, valable $ACCESS_DAYS jours (expiration automatique du token).
 
@@ -142,21 +149,16 @@ jobs:
           \`\`\`
 
           ---
-          **2. À copier dans l'e-mail envoyé au client** (remplacer <valeur-du-token> par le token affiché UNE SEULE FOIS lors de la création du PAT) :
-          \`\`\`text
-          Nom d'utilisateur du registre GHCR : $BOT_USER
-          Token (valable $ACCESS_DAYS jours, à conserver en lieu sûr) : <valeur-du-token>
-          Nom de l'accès : $name
+          **2. Brouillon e-mail pré-rempli** — cliquer sur le lien SUR TON POSTE pour ouvrir le client mail avec le message prêt (puis remplacer <valeur-du-token> par le token affiché UNE SEULE FOIS lors de la création du PAT, et envoyer) :
+          [Ouvrir le brouillon e-mail](<$mailto>)
 
-          helm registry login ghcr.io -u $BOT_USER --password-stdin <<< "<valeur-du-token>"
-          helm pull oci://ghcr.io/$ORG/<chart> --version <X.Y.Z>
+          \`\`\`text
+          $mail_txt
           \`\`\`
-          Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
           EOF
           )
           # Le texte est ajouté au CORPS de l'issue (pas de commentaire) : aucun e-mail
-          # automatique avec le contenu n'est envoyé au client. DSO01 crée le PAT puis
-          # envoie le texte manuellement.
+          # automatique avec le contenu n'est envoyé au client.
           cur=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" | jq -r '.body')
           payload=$(jq -n --arg cur "$cur" --arg add "$body" '{body: ($cur + "\n\n---\n\n" + $add)}')

@@ -20,7 +20,5 @@ body:
   - type: textarea
     id: usage
     attributes:
-      label: Cas d'usage
-      description: Pourquoi avez-vous besoin d'installer OAP ? (environnement, projet)
-    validations:
-      required: true
+      label: Cas d'usage (facultatif)
+      description: Décrivez en quelques lignes votre besoin (environnement, projet) — ces informations supplémentaires facilitent l'instruction de la demande.

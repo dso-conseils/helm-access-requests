@@ -16,7 +16,8 @@ concurrency:
 env:
   ORG: dso-conseils
   BOT_USER: dso-conseils-bot
-  REPO: oap
+  PACKAGE_TYPE: container
+  PACKAGE: oap
   CHART: charts/oap-stack
   ACCESS_DAYS: 30
   API: https://api.github.com
@@ -118,10 +119,10 @@ jobs:
             echo "::error::Le compte GitHub '$CLIENT' n'existe pas (HTTP $code)."
             exit 1
           fi
-          # Droit 'pull' sur le repo : le package GHCR lié au repo hérite des permissions du repo
+          # Droit read directement sur le package GHCR (toutes les images du package)
           curl -sf -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/$REPO/collaborators/$CLIENT" \
-            -d '{"permission":"pull"}'
+            "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE/permissions/users/$CLIENT" \
+            -d '{"permission":"read"}'
           name="$NAME"
           if [ -z "$name" ]; then
             name="acces-$CLIENT-$(date -u +%Y-%m)"
@@ -132,7 +133,7 @@ jobs:
             exit 1
           fi
           body=$(cat <<EOF
-          Accès **approuvé** pour le compte GitHub \`$CLIENT\` : lecture seule (pull) sur le repo \`$ORG/$REPO\` et le package GHCR associé, valable $ACCESS_DAYS jours.
+          Accès **approuvé** pour le compte GitHub \`$CLIENT\` : lecture seule sur le package GHCR \`ghcr.io/$ORG/$PACKAGE\` (toutes les images du package), valable $ACCESS_DAYS jours.
 
           **Nom de l'accès : \`$name\`** (à utiliser comme nom/note du token).
           **Nom d'utilisateur du registre GHCR : \`$BOT_USER\`** (obligatoire avec le token remis).
@@ -142,7 +143,7 @@ jobs:
           note: $name
           registry: ghcr.io
           username: $BOT_USER
-          package: $ORG/$REPO (permission read)
+          package: $ORG/$PACKAGE (permission read)
           expiration: J+$ACCESS_DAYS
           \`\`\`
 
@@ -225,7 +226,7 @@ jobs:
             echo "Issue #$number ($created): révocation de '$client'"
             curl -s -o /dev/null -w 'revoke HTTP %{http_code}\n' -X DELETE \
               -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/repos/$ORG/$REPO/collaborators/$client"
+              "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE/permissions/users/$client"
             msg="Accès révoqué : la durée de ${ACCESS_DAYS} jours est écoulée (demande du $created). Pour un nouvel accès, ouvrez une nouvelle demande."
             curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               "$API/repos/$ORG/helm-access-requests/issues/$number/comments" -d "$(jq -n --arg b "$msg" '{body:$b}')"

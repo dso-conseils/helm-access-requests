@@ -152,8 +152,14 @@ jobs:
           Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
           EOF
           )
-          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
+          # Le texte est ajouté au CORPS de l'issue (pas de commentaire) : aucun e-mail
+          # automatique avec le contenu n'est envoyé au client. DSO01 crée le PAT puis
+          # envoie le texte manuellement.
+          cur=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" | jq -r '.body')
+          payload=$(jq -n --arg cur "$cur" --arg add "$body" '{body: ($cur + "\n\n---\n\n" + $add)}')
+          curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" -d "$payload"
           curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d "$(jq -n --arg l "token-$name" '{labels:["approved",$l]}')"
           curl -sf -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \

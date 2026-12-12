@@ -125,11 +125,10 @@ jobs:
           # Nom du token par défaut = nom de la société du formulaire (surcharge via /approve <nom>)
           name="$NAME"
           if [ -z "$name" ]; then
-            name=$(printf '%s' "$SOCIETE" | sed 's/é/e/g; s/è/e/g; s/ê/e/g; s/ë/e/g; s/à/a/g; s/â/a/g; s/ô/o/g; s/î/i/g; s/ï/i/g; s/ù/u/g; s/ç/c/g' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
+            soc=$(printf '%s' "$SOCIETE" | sed 's/é/e/g; s/è/e/g; s/ê/e/g; s/ë/e/g; s/à/a/g; s/â/a/g; s/ô/o/g; s/î/i/g; s/ï/i/g; s/ù/u/g; s/ç/c/g' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-30)
+            name="acces-${soc}-$(date -u +%Y-%m)"
           fi
-          if [ -z "$name" ]; then
-            name="acces-$(date -u +%Y-%m)"
-          fi
+          name=$(printf '%s' "$name" | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
           body=$(cat <<EOF
           Accès **approuvé** pour \`$CLIENT\` : lecture seule sur les packages publiés sur \`ghcr.io/$ORG\`, valable $ACCESS_DAYS jours (expiration automatique du token), via le token du compte \`$BOT_USER\`.
 

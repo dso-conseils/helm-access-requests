@@ -78,8 +78,8 @@ jobs:
             fi
             role=$(curl -s -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
               "$API/orgs/$ORG/memberships/$SENDER" | jq -r '.role // empty')
-            if [ "$role" != "owner" ]; then
-              echo "::error::Seul un OWNER de l'organisation peut approuver via le label 'approved'."
+            if [ "$role" != "admin" ]; then
+              echo "::error::Seul un OWNER de l'organisation (role admin) peut approuver via le label 'approved'."
               exit 1
             fi
             echo "cmd=approve" >> "$GITHUB_OUTPUT"

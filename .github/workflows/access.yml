@@ -1,0 +1,197 @@
+name: Helm access request
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: access-${{ github.event.issue.number || 'sweep' }}
+  cancel-in-progress: false
+
+env:
+  ORG: dso-conseils
+  PACKAGE_TYPE: container
+  PACKAGE_PATH: charts%2Foap-mandate
+  ACCESS_DAYS: 30
+  API: https://api.github.com
+
+jobs:
+  triage:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              labels: ['access-request', 'pending'],
+            });
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: [
+                'Merci pour votre demande. Elle est en attente de validation par DSO Conseils.',
+                '',
+                'Vous serez notifié par e-mail à chaque étape (validation, rejet ou demande d\'informations).',
+                'En cas d\'approbation : accès **lecture seule** au package Helm `oci://ghcr.io/dso-conseils/charts/oap-mandate`, valable **30 jours**, puis révoqué automatiquement.',
+              ].join('\n'),
+            });
+
+  command:
+    if: github.event_name == 'issue_comment'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
+    steps:
+      - name: Parse command
+        id: parse
+        env:
+          COMMENT: ${{ github.event.comment.body }}
+          ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: |
+          set -euo pipefail
+          if [ "$ASSOCIATION" != "OWNER" ]; then
+            echo "::error::Seul le propriétaire de l'organisation peut exécuter des commandes (/approve, /reject, /more-info)."
+            exit 1
+          fi
+          if [[ "$COMMENT" =~ ^/(approve|reject|more-info)([[:space:]]+([\s\S]*))?$ ]]; then
+            echo "cmd=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "arg=${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "no command" >&2
+          fi
+
+      - name: Extract requester GitHub login
+        id: requester
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          set -euo pipefail
+          client=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Compte GitHub\r?$/ {getline; gsub(/\r/,""); print; exit}')
+          if [ -z "$client" ]; then
+            echo "::error::Champ 'Compte GitHub' introuvable dans le formulaire."
+            exit 1
+          fi
+          echo "client=$client" >> "$GITHUB_OUTPUT"
+
+      - name: Approve
+        if: steps.parse.outputs.cmd == 'approve'
+        env:
+          CLIENT: ${{ steps.requester.outputs.client }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" "$API/users/$CLIENT")
+          if [ "$code" != "200" ]; then
+            echo "::error::Le compte GitHub '$CLIENT' n'existe pas (HTTP $code)."
+            exit 1
+          fi
+          curl -sf -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE_PATH/permissions/users/$CLIENT" \
+            -d '{"permission":"read"}'
+          body=$(cat <<EOF
+          Accès **approuvé** pour le compte GitHub \`$CLIENT\` : lecture seule sur \`ghcr.io/$ORG/charts/oap-mandate\`, valable $ACCESS_DAYS jours.
+
+          Utilisation :
+          \`\`\`bash
+          gh auth login                      # ou PAT classique avec le scope read:packages
+          helm registry login ghcr.io -u $CLIENT --password-stdin <<< "\$(gh auth token)"
+          helm pull oci://ghcr.io/$ORG/charts/oap-mandate --version <X.Y.Z>
+          \`\`\`
+          Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
+          EOF
+          )
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["approved"]}'
+          curl -sf -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels/pending"
+          curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" -d '{"state":"closed"}'
+
+      - name: Reject
+        if: steps.parse.outputs.cmd == 'reject'
+        env:
+          REASON: ${{ steps.parse.outputs.arg }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          if [ -z "$REASON" ]; then
+            echo "::error::La commande /reject exige une raison : /reject <raison>."
+            exit 1
+          fi
+          body="Demande **rejetée**. Raison : $REASON"
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["rejected"]}'
+          curl -sf -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels/pending"
+          curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" -d '{"state":"closed"}'
+
+      - name: More info
+        if: steps.parse.outputs.cmd == 'more-info'
+        env:
+          QUESTION: ${{ steps.parse.outputs.arg }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          if [ -z "$QUESTION" ]; then
+            echo "::error::La commande /more-info exige une question : /more-info <question>."
+            exit 1
+          fi
+          body=" Informations supplémentaires demandées : $QUESTION"
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["more-info"]}'
+
+  sweep:
+    if: github.event_name == 'issues' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
+    steps:
+      - name: Revoke expired approvals
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d "-${ACCESS_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
+          echo "Cutoff: $cutoff"
+          issues=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/search/issues?q=repo:$ORG/helm-access-requests+is:open+label:approved&per_page=100")
+          echo "$issues" | jq -r --arg cutoff "$cutoff" \
+            '.items[] | select(.created_at < $cutoff) | [.number, .created_at, .body] | @tsv' > expired.tsv || true
+          while IFS=$'\t' read -r number created body; do
+            [ -z "$number" ] && continue
+            client=$(printf '%s' "$body" | awk 'BEGIN{RS="\r?\n"} /^### Compte GitHub\r?$/ {getline; gsub(/\r/,""); print; exit}')
+            echo "Issue #$number ($created): révocation de '$client'"
+            curl -s -o /dev/null -w 'revoke HTTP %{http_code}\n' -X DELETE \
+              -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$API/orgs/$ORG/packages/$PACKAGE_TYPE/$PACKAGE_PATH/permissions/users/$client"
+            msg="Accès révoqué : la durée de ${ACCESS_DAYS} jours est écoulée (demande du $created). Pour un nouvel accès, ouvrez une nouvelle demande."
+            curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$API/repos/$ORG/helm-access-requests/issues/$number/comments" -d "$(jq -n --arg b "$msg" '{body:$b}')"
+            curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$API/repos/$ORG/helm-access-requests/issues/$number/labels" -d '{"labels":["expired"]}'
+            curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$API/repos/$ORG/helm-access-requests/issues/$number" -d '{"state":"closed"}'
+          done < expired.tsv

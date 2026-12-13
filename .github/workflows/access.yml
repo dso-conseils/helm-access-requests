@@ -94,16 +94,19 @@ jobs:
         run: |
           set -euo pipefail
           body=$(cat <<EOF
-          Accès **approuvé** pour \`$CLIENT\` : **lecture seule sur tous les packages** publiés sur \`ghcr.io/$ORG\`, **sans limite de temps** (les permissions ont été posées manuellement par DSO Conseils).
+          Accès **approuvé** pour \`$CLIENT\` : **lecture seule sur tous les packages** publiés sur \`ghcr.io/$ORG\`, **sans limite de temps**.
+
+          **1. Acceptez l'invitation de collaboration** : vous avez reçu (ou allez recevoir) un e-mail GitHub d'invitation en lecture sur les repos \`$REPOS\` de l'organisation \`$ORG\` — cliquez sur **Accept invitation**. (Les packages GHCR liés à ces repos héritent de ce droit read.)
 
           ---
+          **2. Créez votre token** (aucun token ne vous est remis ; vous créez le vôtre) :
           **Comment créer votre token** (aucun token ne vous est remis ; vous créez le vôtre) :
 
           1. GitHub → votre avatar → **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**
           2. Scope minimal : **\`read:packages\`** (rien d'autre). Copiez la valeur affichée une seule fois.
           3. Variante : si vous utilisez la CLI \`gh\` (\`gh auth login\`), vous pouvez utiliser directement \`gh auth token\`.
 
-          **Comment l'utiliser :**
+          **3. Utilisez le token :**
           \`\`\`bash
           helm registry login ghcr.io -u $CLIENT --password-stdin <<< "<votre-token>"
           helm pull oci://ghcr.io/$ORG/<chart> --version <X.Y.Z>

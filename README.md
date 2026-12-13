@@ -10,10 +10,10 @@ toutes les documentations du site web donnent le même lien.
    (ou directement : https://github.com/dso-conseils/helm-access-requests/issues/new?template=access-request.yml)
    et remplir le formulaire (société, cas d'usage). L'accès est accordé au compte
    GitHub connecté (auteur de l'issue) : aucun droit n'est donné sur les repos privés.
-2. Vous recevez une notification e-mail à chaque étape. Dès que DSO Conseils pose le tag
-   **`approved`** sur l'issue, le workflow accorde **automatiquement** au compte auteur de
-   l'issue la permission **read sur tous les packages** de l'organisation, sans limite de
-   temps, et un e-mail est renvoyé avec la procédure de création du token.
+2. Vous recevez une notification e-mail à chaque étape. DSO Conseils valide la demande
+   (tag **`approved`** + permissions **read** posées manuellement sur tous les packages de
+   l'organisation, sans limite de temps), puis **ferme l'issue** : la fermeture déclenche
+   l'envoi automatique d'un e-mail avec la procédure de création de votre propre token.
 3. Créer votre propre token (aucun token ne vous est remis) : GitHub → **Settings →
    Developer settings → Personal access tokens → Tokens (classic) → Generate new token**,
    scope minimal **`read:packages`** (variante : `gh auth token` si vous utilisez la CLI `gh`).

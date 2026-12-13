@@ -2,14 +2,12 @@ name: Helm access request
 
 on:
   issues:
-    types: [opened, labeled]
-  issue_comment:
-    types: [created]
+    types: [opened, closed]
 
 permissions: {}
 
 concurrency:
-  group: access-${{ github.event.issue.number || 'none' }}
+  group: access-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 env:
@@ -40,132 +38,36 @@ jobs:
                 'Merci pour votre demande. Elle est en attente de validation par DSO Conseils.',
                 '',
                 'Vous serez notifié par e-mail à chaque étape (validation, rejet ou demande d\'informations).',
-                'En cas d\'acceptation (tag `approved`) : accès **lecture seule** sur **tous les packages** publiés sur `ghcr.io/dso-conseils`, **sans limite de temps**, accordé automatiquement au compte GitHub auteur de l\'issue. Un e-mail vous expliquera comment créer votre propre token et l\'utiliser.',
+                'Après validation, la fermeture de cette issue vous enverra par e-mail la procédure de création de votre propre token (lecture seule sur les packages `ghcr.io/dso-conseils`, sans limite de temps).',
               ].join('\n'),
             });
 
-  command:
+  notify-on-close:
     if: >-
-      github.event_name == 'issue_comment' ||
-      (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved')
+      github.event_name == 'issues' && github.event.action == 'closed' &&
+      contains(github.event.issue.labels.*.name, 'approved')
     runs-on: ubuntu-24.04
     permissions:
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
-      ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
     steps:
-      - name: Parse command
-        id: parse
+      - name: Envoyer la procédure par e-mail (commentaire notifié)
         env:
-          EVENT: ${{ github.event_name }}
-          COMMENT: ${{ github.event.comment.body }}
-          ASSOCIATION: ${{ github.event.comment.author_association }}
-          SENDER: ${{ github.event.sender.login }}
-          LABEL: ${{ github.event.label.name }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT" = "issues" ]; then
-            # Acceptation par tag 'approved' : vérifier que l'acteur est OWNER de l'org
-            if [ "$LABEL" != "approved" ]; then
-              echo "label ignore" >&2
-              exit 0
-            fi
-            role=$(curl -s -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/orgs/$ORG/memberships/$SENDER" | jq -r '.role // empty')
-            if [ "$role" != "admin" ]; then
-              echo "::error::Seul un OWNER de l'organisation (role admin) peut accepter via le tag 'approved'."
-              exit 1
-            fi
-            echo "cmd=approve" >> "$GITHUB_OUTPUT"
-            echo "arg=" >> "$GITHUB_OUTPUT"
-          else
-            if [ "$ASSOCIATION" != "OWNER" ]; then
-              echo "::error::Seul le propriétaire de l'organisation peut exécuter des commandes (/approve, /reject, /more-info)."
-              exit 1
-            fi
-            if [[ "$COMMENT" =~ ^/(approve|reject|more-info)([[:space:]]+([\s\S]*))?$ ]]; then
-              echo "cmd=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-              echo "arg=${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
-            else
-              echo "no command" >&2
-            fi
-          fi
-
-      - name: Requester (auteur de l'issue)
-        id: requester
-        env:
-          AUTHOR: ${{ github.event.issue.user.login }}
-        run: |
-          set -euo pipefail
-          echo "client=$AUTHOR" >> "$GITHUB_OUTPUT"
-
-      - name: Accept (read sur tous les packages de l'org, sans limite de temps)
-        if: steps.parse.outputs.cmd == 'approve'
-        env:
-          CLIENT: ${{ steps.requester.outputs.client }}
+          CLIENT: ${{ github.event.issue.user.login }}
           ISSUE: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API/users/$CLIENT")
-          if [ "$code" != "200" ]; then
-            echo "::error::Le compte GitHub '$CLIENT' n'existe pas (HTTP $code)."
-            exit 1
-          fi
-          # Droit 'read' directement sur CHAQUE package de l'org (GHCR et autres) pour le
-          # compte demandeur, sans limite de temps. Endpoint déjà utilisé dans l'historique
-          # du dépôt (git show 6dffe92) : PUT /orgs/$ORG/packages/<type>/<name>/permissions/users/<user>
-          # NB : GET /orgs/$ORG/packages exige le paramètre package_type (422 sinon) et le scope
-          # read:packages sur ACCESS_ADMIN_TOKEN (403 sinon).
-          granted=0
-          for ptype in container docker maven npm nuget rubygems; do
-            page=1
-            while :; do
-              resp=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-                "$API/orgs/$ORG/packages?package_type=$ptype&per_page=100&page=$page")
-              code=$(printf '%s' "$resp" | tail -n1)
-              pkgs=$(printf '%s' "$resp" | sed '$d')
-              if [ "$code" != "200" ]; then
-                echo "::error::Liste des packages '$ptype' en échec (HTTP $code) : $pkgs"
-                exit 1
-              fi
-              n=$(printf '%s' "$pkgs" | jq '. | length')
-              [ "$n" = "0" ] && break
-              while IFS= read -r pname; do
-                [ -z "$pname" ] && continue
-                enc=$(printf '%s' "$pname" | jq -rn --arg p "$pname" '$p|@uri')
-                code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
-                  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-                  "$API/orgs/$ORG/packages/$ptype/$enc/permissions/users/$CLIENT" \
-                  -d '{"permission":"read"}')
-                if [ "$code" = "200" ] || [ "$code" = "201" ]; then
-                  echo "read accordé à $CLIENT sur $ptype/$pname (HTTP $code)"
-                  granted=$((granted+1))
-                else
-                  echo "::error::Échec du grant read sur $ptype/$pname pour $CLIENT (HTTP $code)"
-                  exit 1
-                fi
-              done < <(printf '%s' "$pkgs" | jq -r '.[] | .name')
-              [ "$n" -lt 100 ] && break
-              page=$((page+1))
-            done
-          done
-          echo "Packages avec read pour $CLIENT: $granted"
-          if [ "$granted" -eq 0 ]; then
-            echo "::error::Aucun package trouvé dans l'org $ORG : aucun droit accordé."
-            exit 1
-          fi
-
           body=$(cat <<EOF
-          Accès **accepté** pour \`$CLIENT\` : **lecture seule sur tous les packages** publiés sur \`ghcr.io/$ORG\`, **sans limite de temps**. La permission \`read\` a été posée automatiquement sur chaque package de l'organisation ($granted package(s)).
-          
+          Accès **approuvé** pour \`$CLIENT\` : **lecture seule sur tous les packages** publiés sur \`ghcr.io/$ORG\`, **sans limite de temps** (les permissions ont été posées manuellement par DSO Conseils).
+
           ---
           **Comment créer votre token** (aucun token ne vous est remis ; vous créez le vôtre) :
-          
+
           1. GitHub → votre avatar → **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**
-          2. Scope minimal : **`read:packages`** (rien d'autre). Copiez la valeur affichée une seule fois.
-          3. Variante : si vous utilisez la CLI `gh` (`gh auth login`), vous pouvez utiliser directement `gh auth token`.
-          
+          2. Scope minimal : **\`read:packages\`** (rien d'autre). Copiez la valeur affichée une seule fois.
+          3. Variante : si vous utilisez la CLI \`gh\` (\`gh auth login\`), vous pouvez utiliser directement \`gh auth token\`.
+
           **Comment l'utiliser :**
           \`\`\`bash
           helm registry login ghcr.io -u $CLIENT --password-stdin <<< "<votre-token>"
@@ -174,53 +76,10 @@ jobs:
           # docker login ghcr.io -u $CLIENT --password-stdin <<< "<votre-token>"
           # docker pull ghcr.io/$ORG/<image>:<tag>
           \`\`\`
-          
+
           Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
           EOF
           )
-          # Le commentaire déclenche la notification e-mail automatique vers le demandeur
-          # (auteur de l'issue) : c'est le "mail renvoyé" avec la procédure.
+          # Le commentaire sur l'issue close notifie le demandeur par e-mail.
           curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
-          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["approved"]}'
-          curl -sf -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels/pending"
-
-      - name: Reject
-        if: steps.parse.outputs.cmd == 'reject'
-        env:
-          REASON: ${{ steps.parse.outputs.arg }}
-          ISSUE: ${{ github.event.issue.number }}
-        run: |
-          set -euo pipefail
-          if [ -z "$REASON" ]; then
-            echo "::error::La commande /reject exige une raison : /reject <raison>."
-            exit 1
-          fi
-          body="Demande **rejetée**. Raison : $REASON"
-          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
-          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["rejected"]}'
-          curl -sf -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels/pending"
-          curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" -d '{"state":"closed"}'
-
-      - name: More info
-        if: steps.parse.outputs.cmd == 'more-info'
-        env:
-          QUESTION: ${{ steps.parse.outputs.arg }}
-          ISSUE: ${{ github.event.issue.number }}
-        run: |
-          set -euo pipefail
-          if [ -z "$QUESTION" ]; then
-            echo "::error::La commande /more-info exige une question : /more-info <question>."
-            exit 1
-          fi
-          body=" Informations supplémentaires demandées : $QUESTION"
-          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
-          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["more-info"]}'

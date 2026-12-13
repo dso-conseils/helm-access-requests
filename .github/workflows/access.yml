@@ -13,6 +13,8 @@ concurrency:
 env:
   ORG: dso-conseils
   API: https://api.github.com
+  # Repos dont les packages GHCR hériteront du droit 'pull' accordé au demandeur
+  REPOS: oap oap-mandate vcfa_integration vcfa_mock_server
 
 jobs:
   triage:
@@ -41,6 +43,39 @@ jobs:
                 'Après validation, la fermeture de cette issue vous enverra par e-mail la procédure de création de votre propre token (lecture seule sur les packages `ghcr.io/dso-conseils`, sans limite de temps).',
               ].join('\n'),
             });
+
+  grant:
+    if: >-
+      github.event_name == 'issues' && github.event.action == 'labeled' &&
+      github.event.label.name == 'approved'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
+    steps:
+      - name: Grant pull sur les repos liés (les packages GHCR héritent du read)
+        env:
+          CLIENT: ${{ github.event.issue.user.login }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          for repo in $REPOS; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
+              -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$API/repos/$ORG/$repo/collaborators/$CLIENT" \
+              -d '{"permission":"pull"}')
+            if [ "$code" = "201" ] || [ "$code" = "204" ] || [ "$code" = "200" ]; then
+              echo "pull accordé à $CLIENT sur $ORG/$repo (HTTP $code)"
+            else
+              echo "::error::Échec du grant pull sur $ORG/$repo pour $CLIENT (HTTP $code)"
+              exit 1
+            fi
+          done
+          body="Droits **read** accordés automatiquement à \`$CLIENT\` sur les repos liés ($REPOS) : les packages GHCR associés (ghcr.io/$ORG/*) sont donc accessibles en lecture, **sans limite de temps**. Fermez cette issue pour envoyer la procédure par e-mail au demandeur."
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
 
   notify-on-close:
     if: >-

@@ -2,7 +2,7 @@ name: Helm access request
 
 on:
   issues:
-    types: [opened, closed]
+    types: [opened, labeled, closed]
 
 permissions: {}
 

@@ -115,30 +115,40 @@ jobs:
           # Droit 'read' directement sur CHAQUE package de l'org (GHCR et autres) pour le
           # compte demandeur, sans limite de temps. Endpoint déjà utilisé dans l'historique
           # du dépôt (git show 6dffe92) : PUT /orgs/$ORG/packages/<type>/<name>/permissions/users/<user>
-          page=1
+          # NB : GET /orgs/$ORG/packages exige le paramètre package_type (422 sinon) et le scope
+          # read:packages sur ACCESS_ADMIN_TOKEN (403 sinon).
           granted=0
-          while :; do
-            pkgs=$(curl -sf -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/orgs/$ORG/packages?per_page=100&page=$page") || break
-            n=$(printf '%s' "$pkgs" | jq '. | length')
-            [ "$n" = "0" ] && break
-            while IFS=$'\t' read -r ptype pname; do
-              [ -z "$pname" ] && continue
-              enc=$(printf '%s' "$pname" | jq -rn --arg p "$pname" '$p|@uri')
-              code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
-                -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
-                "$API/orgs/$ORG/packages/$ptype/$enc/permissions/users/$CLIENT" \
-                -d '{"permission":"read"}')
-              if [ "$code" = "200" ] || [ "$code" = "201" ]; then
-                echo "read accordé à $CLIENT sur $ptype/$pname (HTTP $code)"
-                granted=$((granted+1))
-              else
-                echo "::error::Échec du grant read sur $ptype/$pname pour $CLIENT (HTTP $code)"
+          for ptype in container docker maven npm nuget rubygems; do
+            page=1
+            while :; do
+              resp=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+                "$API/orgs/$ORG/packages?package_type=$ptype&per_page=100&page=$page")
+              code=$(printf '%s' "$resp" | tail -n1)
+              pkgs=$(printf '%s' "$resp" | sed '$d')
+              if [ "$code" != "200" ]; then
+                echo "::error::Liste des packages '$ptype' en échec (HTTP $code) : $pkgs"
                 exit 1
               fi
-            done < <(printf '%s' "$pkgs" | jq -r '.[] | [.package_type, .name] | @tsv')
-            [ "$n" -lt 100 ] && break
-            page=$((page+1))
+              n=$(printf '%s' "$pkgs" | jq '. | length')
+              [ "$n" = "0" ] && break
+              while IFS= read -r pname; do
+                [ -z "$pname" ] && continue
+                enc=$(printf '%s' "$pname" | jq -rn --arg p "$pname" '$p|@uri')
+                code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
+                  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+                  "$API/orgs/$ORG/packages/$ptype/$enc/permissions/users/$CLIENT" \
+                  -d '{"permission":"read"}')
+                if [ "$code" = "200" ] || [ "$code" = "201" ]; then
+                  echo "read accordé à $CLIENT sur $ptype/$pname (HTTP $code)"
+                  granted=$((granted+1))
+                else
+                  echo "::error::Échec du grant read sur $ptype/$pname pour $CLIENT (HTTP $code)"
+                  exit 1
+                fi
+              done < <(printf '%s' "$pkgs" | jq -r '.[] | .name')
+              [ "$n" -lt 100 ] && break
+              page=$((page+1))
+            done
           done
           echo "Packages avec read pour $CLIENT: $granted"
           if [ "$granted" -eq 0 ]; then

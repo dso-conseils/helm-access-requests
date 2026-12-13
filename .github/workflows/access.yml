@@ -5,18 +5,15 @@ on:
     types: [opened, labeled]
   issue_comment:
     types: [created]
-  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: access-${{ github.event.issue.number || 'sweep' }}
+  group: access-${{ github.event.issue.number || 'none' }}
   cancel-in-progress: false
 
 env:
   ORG: dso-conseils
-  BOT_USER: dso-conseils-bot
-  ACCESS_DAYS: 30
   API: https://api.github.com
 
 jobs:
@@ -43,7 +40,7 @@ jobs:
                 'Merci pour votre demande. Elle est en attente de validation par DSO Conseils.',
                 '',
                 'Vous serez notifié par e-mail à chaque étape (validation, rejet ou demande d\'informations).',
-                'En cas d\'approbation : accès **lecture seule** aux packages publiés sur `ghcr.io/dso-conseils`, valable **30 jours** (expiration automatique du token).',
+                'En cas d\'acceptation (tag `approved`) : accès **lecture seule** sur **tous les packages** publiés sur `ghcr.io/dso-conseils`, **sans limite de temps**, accordé automatiquement au compte GitHub auteur de l\'issue. Un e-mail vous expliquera comment créer votre propre token et l\'utiliser.',
               ].join('\n'),
             });
 
@@ -69,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" = "issues" ]; then
-            # Approbation par label 'approved' : vérifier que l'acteur est OWNER de l'org
+            # Acceptation par tag 'approved' : vérifier que l'acteur est OWNER de l'org
             if [ "$LABEL" != "approved" ]; then
               echo "label ignore" >&2
               exit 0
@@ -77,7 +74,7 @@ jobs:
             role=$(curl -s -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
               "$API/orgs/$ORG/memberships/$SENDER" | jq -r '.role // empty')
             if [ "$role" != "admin" ]; then
-              echo "::error::Seul un OWNER de l'organisation (role admin) peut approuver via le label 'approved'."
+              echo "::error::Seul un OWNER de l'organisation (role admin) peut accepter via le tag 'approved'."
               exit 1
             fi
             echo "cmd=approve" >> "$GITHUB_OUTPUT"
@@ -95,27 +92,19 @@ jobs:
             fi
           fi
 
-      - name: Requester (auteur de l'issue + société du formulaire)
+      - name: Requester (auteur de l'issue)
         id: requester
         env:
           AUTHOR: ${{ github.event.issue.user.login }}
-          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
           set -euo pipefail
           echo "client=$AUTHOR" >> "$GITHUB_OUTPUT"
-          societe=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### Nom de la société/ {while ((getline line) > 0) {gsub(/\r/,"",line); if (line !~ /^[ \t]*$/) {print line; exit}}}')
-          echo "societe=$societe" >> "$GITHUB_OUTPUT"
-          email=$(printf '%s' "$ISSUE_BODY" | awk 'BEGIN{RS="\r?\n"} /^### E-mail de contact/ {while ((getline line) > 0) {gsub(/\r/,"",line); if (line !~ /^[ \t]*$/) {print line; exit}}}')
-          echo "email=$email" >> "$GITHUB_OUTPUT"
 
-      - name: Approve
+      - name: Accept (read sur tous les packages de l'org, sans limite de temps)
         if: steps.parse.outputs.cmd == 'approve'
         env:
           CLIENT: ${{ steps.requester.outputs.client }}
-          SOCIETE: ${{ steps.requester.outputs.societe }}
-          EMAIL: ${{ steps.requester.outputs.email }}
           ISSUE: ${{ github.event.issue.number }}
-          NAME: ${{ steps.parse.outputs.arg }}
         run: |
           set -euo pipefail
           code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API/users/$CLIENT")
@@ -123,53 +112,70 @@ jobs:
             echo "::error::Le compte GitHub '$CLIENT' n'existe pas (HTTP $code)."
             exit 1
           fi
-          # Aucun droit direct sur le repo ni par utilisateur : le client recoit un token
-          # du compte bot (dso-conseils-bot) dont l'acces au package est gere coté package.
-          # Nom du token par défaut = nom de la société du formulaire (surcharge via /approve <nom>)
-          name="$NAME"
-          if [ -z "$name" ]; then
-            soc=$(printf '%s' "$SOCIETE" | sed 's/é/e/g; s/è/e/g; s/ê/e/g; s/ë/e/g; s/à/a/g; s/â/a/g; s/ô/o/g; s/î/i/g; s/ï/i/g; s/ù/u/g; s/ç/c/g' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-30)
-            name="acces-${soc}-$(date -u +%Y-%m)"
+          # Droit 'read' directement sur CHAQUE package de l'org (GHCR et autres) pour le
+          # compte demandeur, sans limite de temps. Endpoint déjà utilisé dans l'historique
+          # du dépôt (git show 6dffe92) : PUT /orgs/$ORG/packages/<type>/<name>/permissions/users/<user>
+          page=1
+          granted=0
+          while :; do
+            pkgs=$(curl -sf -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$API/orgs/$ORG/packages?per_page=100&page=$page") || break
+            n=$(printf '%s' "$pkgs" | jq '. | length')
+            [ "$n" = "0" ] && break
+            while IFS=$'\t' read -r ptype pname; do
+              [ -z "$pname" ] && continue
+              enc=$(printf '%s' "$pname" | jq -rn --arg p "$pname" '$p|@uri')
+              code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
+                -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
+                "$API/orgs/$ORG/packages/$ptype/$enc/permissions/users/$CLIENT" \
+                -d '{"permission":"read"}')
+              if [ "$code" = "200" ] || [ "$code" = "201" ]; then
+                echo "read accordé à $CLIENT sur $ptype/$pname (HTTP $code)"
+                granted=$((granted+1))
+              else
+                echo "::error::Échec du grant read sur $ptype/$pname pour $CLIENT (HTTP $code)"
+                exit 1
+              fi
+            done < <(printf '%s' "$pkgs" | jq -r '.[] | [.package_type, .name] | @tsv')
+            [ "$n" -lt 100 ] && break
+            page=$((page+1))
+          done
+          echo "Packages avec read pour $CLIENT: $granted"
+          if [ "$granted" -eq 0 ]; then
+            echo "::error::Aucun package trouvé dans l'org $ORG : aucun droit accordé."
+            exit 1
           fi
-          name=$(printf '%s' "$name" | sed 's/[^a-z0-9._-]/-/g' | sed 's/^[^a-z0-9]*//; s/[^a-z0-9]*$//' | cut -c1-40)
-          mail_txt=$(printf 'Bonjour,\n\nVotre demande d\'accès a été approuvée.\n\nNom d\'utilisateur du registre GHCR : %s\nToken (valable %s jours, à conserver en lieu sûr) : <valeur-du-token>\nNom de l\'accès : %s\n\nhelm registry login ghcr.io -u %s --password-stdin <<< "<valeur-du-token>"\nhelm pull oci://ghcr.io/%s/<chart> --version <X.Y.Z>\n\nNe placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.\n\nCordialement,\nDSO Conseils' "$BOT_USER" "$ACCESS_DAYS" "$name" "$BOT_USER" "$ORG")
-          body_enc=$(printf '%s' "$mail_txt" | jq -rn --arg b "$mail_txt" '$b|@uri')
-          subj_enc=$(jq -rn --arg b "Acces approuve - $name" '$b|@uri')
-          mailto="mailto:$EMAIL?subject=$subj_enc&body=$body_enc"
+
           body=$(cat <<EOF
-          Accès **approuvé** pour \`$CLIENT\` : lecture seule sur les packages publiés sur \`ghcr.io/$ORG\`, valable $ACCESS_DAYS jours (expiration automatique du token).
-
+          Accès **accepté** pour \`$CLIENT\` : **lecture seule sur tous les packages** publiés sur \`ghcr.io/$ORG\`, **sans limite de temps**. La permission \`read\` a été posée automatiquement sur chaque package de l'organisation ($granted package(s)).
+          
           ---
-          **1. À copier pour créer le PAT sur \`$BOT_USER\`** (note = nom du token) :
-          \`\`\`text
-          note: $name
-          registry: ghcr.io
-          username: $BOT_USER
-          repository: $ORG/oap (permission "Contents: read" — couvre le package lié ghcr.io/$ORG/oap)
-          expiration: J+$ACCESS_DAYS
+          **Comment créer votre token** (aucun token ne vous est remis ; vous créez le vôtre) :
+          
+          1. GitHub → votre avatar → **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**
+          2. Scope minimal : **`read:packages`** (rien d'autre). Copiez la valeur affichée une seule fois.
+          3. Variante : si vous utilisez la CLI `gh` (`gh auth login`), vous pouvez utiliser directement `gh auth token`.
+          
+          **Comment l'utiliser :**
+          \`\`\`bash
+          helm registry login ghcr.io -u $CLIENT --password-stdin <<< "<votre-token>"
+          helm pull oci://ghcr.io/$ORG/<chart> --version <X.Y.Z>
+          # pour une image :
+          # docker login ghcr.io -u $CLIENT --password-stdin <<< "<votre-token>"
+          # docker pull ghcr.io/$ORG/<image>:<tag>
           \`\`\`
-
-          ---
-          **2. Brouillon e-mail pré-rempli** — cliquer sur le lien SUR TON POSTE pour ouvrir le client mail avec le message prêt (puis remplacer <valeur-du-token> par le token affiché UNE SEULE FOIS lors de la création du PAT, et envoyer) :
-          [Ouvrir le brouillon e-mail](<$mailto>)
-
-          \`\`\`text
-          $mail_txt
-          \`\`\`
+          
+          Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
           EOF
           )
-          # Le texte est ajouté au CORPS de l'issue (pas de commentaire) : aucun e-mail
-          # automatique avec le contenu n'est envoyé au client.
-          cur=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" | jq -r '.body')
-          payload=$(jq -n --arg cur "$cur" --arg add "$body" '{body: ($cur + "\n\n---\n\n" + $add)}')
-          curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" -d "$payload"
+          # Le commentaire déclenche la notification e-mail automatique vers le demandeur
+          # (auteur de l'issue) : c'est le "mail renvoyé" avec la procédure.
           curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d "$(jq -n --arg l "token-$name" '{labels:["approved",$l]}')"
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
+          curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["approved"]}'
           curl -sf -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels/pending"
-          # Pas de fermeture auto : DSO01 ferme l'issue manuellement après avoir envoyé le token.
 
       - name: Reject
         if: steps.parse.outputs.cmd == 'reject'
@@ -208,33 +214,3 @@ jobs:
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
           curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/labels" -d '{"labels":["more-info"]}'
-
-  sweep:
-    if: github.event_name == 'issues' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    permissions:
-      issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Mark expired approvals
-        run: |
-          set -euo pipefail
-          cutoff=$(date -u -d "-${ACCESS_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
-          echo "Cutoff: $cutoff"
-          issues=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/search/issues?q=repo:$ORG/helm-access-requests+is:open+label:approved&per_page=100")
-          echo "$issues" | jq -r --arg cutoff "$cutoff" \
-            '.items[] | select(.created_at < $cutoff) | [.number, .created_at, .body, .user.login] | @tsv' > expired.tsv || true
-          while IFS=$'\t' read -r number created body author; do
-            [ -z "$number" ] && continue
-            client="$author"
-            echo "Issue #$number ($created): expiration de '$client' (le token PAT expire seul a J+$ACCESS_DAYS)"
-            msg="Accès terminé : la durée de ${ACCESS_DAYS} jours est écoulée (demande du $created). Le token remis a expiré automatiquement. Pour un nouvel accès, ouvrez une nouvelle demande."
-            curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/repos/$ORG/helm-access-requests/issues/$number/comments" -d "$(jq -n --arg b "$msg" '{body:$b}')"
-            curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/repos/$ORG/helm-access-requests/issues/$number/labels" -d '{"labels":["expired"]}'
-            curl -sf -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$API/repos/$ORG/helm-access-requests/issues/$number" -d '{"state":"closed"}'
-          done < expired.tsv

@@ -1,23 +1,28 @@
 # helm-access-requests
 
-Demandes d'accès **lecture seule** (30 jours) pour le dépôt
-[dso-conseils/oap](https://github.com/dso-conseils/oap) et son package GHCR associé —
-chart Helm : `oci://ghcr.io/dso-conseils/charts/oap-stack`.
+Demandes d'accès **lecture seule, sans limite de temps**, aux packages publiés par
+**dso-conseils** sur GHCR (`ghcr.io/dso-conseils`) — charts Helm, images.
 
-1. Ouvrir une issue via **Issues → New issue → "Demande d'accès au package Helm OAP"**
+Le lien de demande est **unique**, quelle que soit l'application d'origine :
+toutes les documentations du site web donnent le même lien.
+
+1. Ouvrir une issue via **Issues → New issue → "Demande d'accès aux packages"**
    (ou directement : https://github.com/dso-conseils/helm-access-requests/issues/new?template=access-request.yml)
-   et remplir le formulaire (société, e-mail, cas d'usage). L'accès est accordé au compte
+   et remplir le formulaire (société, cas d'usage). L'accès est accordé au compte
    GitHub connecté (auteur de l'issue) : aucun droit n'est donné sur les repos privés.
-2. Vous recevez une notification e-mail à chaque étape. Après validation, le token vous est envoyé manuellement par e-mail par DSO Conseils.
-3. Après approbation, utiliser le **token qui vous est transmis** avec le nom d'utilisateur
-   du registre **`dso-conseils-bot`** (indiqué dans l'issue et dans l'e-mail de notification) :
+2. Vous recevez une notification e-mail à chaque étape. Dès que DSO Conseils pose le tag
+   **`approved`** sur l'issue, le workflow accorde **automatiquement** au compte auteur de
+   l'issue la permission **read sur tous les packages** de l'organisation, sans limite de
+   temps, et un e-mail est renvoyé avec la procédure de création du token.
+3. Créer votre propre token (aucun token ne vous est remis) : GitHub → **Settings →
+   Developer settings → Personal access tokens → Tokens (classic) → Generate new token**,
+   scope minimal **`read:packages`** (variante : `gh auth token` si vous utilisez la CLI `gh`).
+   Puis :
    ```bash
-   helm registry login ghcr.io -u dso-conseils-bot --password-stdin <<< "<token>"
+   helm registry login ghcr.io -u <votre-login> --password-stdin <<< "<votre-token>"
    helm pull oci://ghcr.io/dso-conseils/<chart> --version <X.Y.Z>
    ```
-   (Variante sans token remis : avec votre propre PAT `read:packages`, utilisez votre propre
-   login : `helm registry login ghcr.io -u <votre-login> --password-stdin <<< "$(gh auth token)"`.)
-4. L'accès est révoqué automatiquement après 30 jours.
+   Ne placez jamais le token dans les valeurs Helm, les fichiers Git ou les journaux.
 
 > Ce dépôt est public : ne jamais y publier de token, secret ou donnée sensible.
 

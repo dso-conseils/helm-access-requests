@@ -1,23 +1,23 @@
-name: Demande d'accès au package Helm OAP
-description: Demander un accès lecture (30 jours) au chart Helm OAP publié sur GHCR
-title: "Demande d'accès Helm OAP"
+name: Demande d'accès aux packages
+description: Demander un accès lecture seule (sans limite de temps) aux packages publiés sur ghcr.io/dso-conseils
+title: "Demande d'accès aux packages"
 labels: ["access-request", "pending"]
 body:
   - type: markdown
     attributes:
-      value: "Cette demande concerne le dépôt **[dso-conseils/oap](https://github.com/dso-conseils/oap)** et son package GHCR associé (`ghcr.io/dso-conseils/oap`)."
+      value: "Cette demande concerne les packages publiés par **dso-conseils** sur `ghcr.io/dso-conseils` (charts Helm, images). Ce même lien est utilisé quelle que soit l'application d'origine."
+  - type: input
+    id: application
+    attributes:
+      label: Application / package concerné (facultatif)
+      placeholder: ex. OAP (chart oap-stack)
+    validations:
+      required: false
   - type: input
     id: societe
     attributes:
       label: Nom de la société
       placeholder: ACME
-    validations:
-      required: true
-  - type: input
-    id: email
-    attributes:
-      label: E-mail de contact
-      placeholder: contact@societe.fr
     validations:
       required: true
   - type: textarea

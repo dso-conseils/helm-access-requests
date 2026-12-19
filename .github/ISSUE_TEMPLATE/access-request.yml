@@ -5,14 +5,19 @@ labels: ["access-request", "pending"]
 body:
   - type: markdown
     attributes:
-      value: "Cette demande concerne les packages publiés par **dso-conseils** sur `ghcr.io/dso-conseils` (charts Helm, images). Ce même lien est utilisé quelle que soit l'application d'origine."
-  - type: input
+      value: "Cette demande concerne les packages publiés par **dso-conseils** sur `ghcr.io/dso-conseils` (charts Helm, images). Choisissez l'application concernée : l'accès sera limité à son repo et à ses packages GHCR."
+  - type: dropdown
     id: application
     attributes:
-      label: Application / package concerné (facultatif)
-      placeholder: ex. OAP (chart oap-stack)
+      label: Application concernée
+      description: Les droits seront accordés UNIQUEMENT sur le repo et les packages GHCR de cette application. Une issue = une application (validation séparée par application).
+      options:
+        - oap
+        - oap-mandate
+        - vcfa_integration
+        - vcfa_mock_server
     validations:
-      required: false
+      required: true
   - type: input
     id: societe
     attributes:

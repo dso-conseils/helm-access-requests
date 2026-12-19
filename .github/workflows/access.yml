@@ -13,8 +13,9 @@ concurrency:
 env:
   ORG: dso-conseils
   API: https://api.github.com
-  # Repos dont les packages GHCR hériteront du droit 'pull' accordé au demandeur
-  REPOS: oap oap-mandate vcfa_integration vcfa_mock_server
+  # Applications proposées dans le formulaire (une issue = une application) ;
+  # le grant 'pull' n'est fait que sur le repo de l'application choisie
+  APPS: oap oap-mandate vcfa_integration vcfa_mock_server
 
 jobs:
   triage:
@@ -55,13 +56,29 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
     steps:
-      - name: Grant pull sur les repos liés (les packages GHCR héritent du read)
+      - name: Lire l'application choisie dans le formulaire
+        uses: actions/github-script@v7
+        env:
+          APPS: ${{ env.APPS }}
+        with:
+          script: |
+            const NL = String.fromCharCode(10);
+            const body = context.payload.issue.body || '';
+            const sec = body.split('### Application')[1] || '';
+            const line = sec.split(NL).map(l => l.trim()).filter(Boolean)[0];
+            if (!line) { core.setFailed('Champ Application introuvable dans le formulaire'); return; }
+            const app = line;
+            if (process.env.APPS.split(/\s+/).indexOf(app) === -1) { core.setFailed('Application hors liste: ' + app); return; }
+            core.info('Application choisie: ' + app);
+            core.exportVariable('APP', app);
+
+      - name: Grant pull sur le repo de l'application choisie (les packages GHCR liés héritent du read)
         env:
           CLIENT: ${{ github.event.issue.user.login }}
           ISSUE: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
-          for repo in $REPOS; do
+          for repo in $APP; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT \
               -H "Authorization: Bearer $ADMIN_TOKEN" -H "Accept: application/vnd.github+json" \
               "$API/repos/$ORG/$repo/collaborators/$CLIENT" \
@@ -73,7 +90,7 @@ jobs:
               exit 1
             fi
           done
-          body="Droits **read** accordés automatiquement à \`$CLIENT\` sur les repos liés ($REPOS) : les packages GHCR associés (ghcr.io/$ORG/*) sont donc accessibles en lecture, **sans limite de temps**. Fermez cette issue pour envoyer la procédure par e-mail au demandeur."
+          body="Droits **read** accordés automatiquement à \`$CLIENT\` sur le repo \`$ORG/$APP\` uniquement : les packages GHCR liés à ce repo (ghcr.io/$ORG/*) sont donc accessibles en lecture, **sans limite de temps**. Fermez cette issue pour envoyer la procédure par e-mail au demandeur."
           curl -sf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/repos/$ORG/helm-access-requests/issues/$ISSUE/comments" -d "$(jq -n --arg b "$body" '{body:$b}')"
 
@@ -94,9 +111,9 @@ jobs:
         run: |
           set -euo pipefail
           body=$(cat <<EOF
-          Accès **approuvé** pour \`$CLIENT\` : **lecture seule sur tous les packages** publiés sur \`ghcr.io/$ORG\`, **sans limite de temps**.
+          Accès **approuvé** pour \`$CLIENT\` : **lecture seule sur les packages GHCR liés au repo \`$APP\`** (\`ghcr.io/$ORG/*\`), **sans limite de temps**.
 
-          **1. Acceptez l'invitation de collaboration** : vous avez reçu (ou allez recevoir) un e-mail GitHub d'invitation en lecture sur les repos \`$REPOS\` de l'organisation \`$ORG\` — cliquez sur **Accept invitation**. (Les packages GHCR liés à ces repos héritent de ce droit read.)
+          **1. Acceptez l'invitation de collaboration** : vous avez reçu (ou allez recevoir) un e-mail GitHub d'invitation en lecture sur le repo \`$APP\` de l'organisation \`$ORG\` — cliquez sur **Accept invitation**. (Les packages GHCR liés à ces repos héritent de ce droit read.)
 
           ---
           **2. Créez votre token** (aucun token ne vous est remis ; vous créez le vôtre) :

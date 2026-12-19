@@ -16,6 +16,7 @@ body:
       label: Applications concernées
       description: Cochez chaque application indépendamment.
       options:
+ions:
         - label: oap
         - label: oap-mandate
     validations:

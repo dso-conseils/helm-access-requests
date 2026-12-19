@@ -101,10 +101,16 @@ jobs:
             if (label.startsWith('approved:')) {
               const app = label.slice('approved:'.length).trim();
               if (!names.includes(app)) { core.setFailed(`Label invalide: ${label}`); return; }
-              try {
-                await admin.rest.repos.addCollaborator({ owner: process.env.ORG, repo: app, username: client, permission: 'pull' });
-              } catch (e) { if (![200, 201, 204].includes(e.status)) throw e; }
-              core.info(`pull accordé à ${client} sur ${process.env.ORG}/${app}`);
+              const def = appsList.find(a => a.name === app);
+              const pkgs = def.packages || [def.package];
+              // repo de chaque package = dernier segment du chemin GHCR
+              const repos = [...new Set([def.repo, ...pkgs.map(p => p.split('/').pop())])];
+              for (const repo of repos) {
+                try {
+                  await admin.rest.repos.addCollaborator({ owner: process.env.ORG, repo, username: client, permission: 'pull' });
+                } catch (e) { if (![200, 201, 204].includes(e.status)) throw e; }
+                core.info(`pull accordé à ${client} sur ${process.env.ORG}/${repo}`);
+              }
               changed = { app, status: 'ok' };
             } else if (label.startsWith('refused:') || label === 'rejected') {
               changed = { app: label.includes(':') ? label.split(':')[1].trim() : null, status: 'ko' };
@@ -115,7 +121,11 @@ jobs:
             const statusComment = comments.data.find(c => c.user.type === 'Bot' && c.body.includes('<!-- choix-acces'));
             const tmpl = fs.readFileSync('.github/messages/status.md', 'utf8');
             const lineFor = a => {
-              if (labels.includes(`approved:${a}`)) return `- \`${a}\` : ✅ accès accordé — doc : ${doc(a)}`;
+              if (labels.includes(`approved:${a}`)) {
+                const def = appsList.find(x => x.name === a) || {};
+                const pkgs = (def.packages || [def.package]).join(', ');
+                return `- \`${a}\` : ✅ accès accordé — packages : ${pkgs} — doc : ${doc(a)}`;
+              }
               if (labels.includes(`refused:${a}`) || labels.includes('rejected')) return `- \`${a}\` : ❌ refusé (voir commentaire de refus)`;
               return `- \`${a}\` : ⏳ en attente de validation`;
             };

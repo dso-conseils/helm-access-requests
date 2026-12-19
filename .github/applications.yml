@@ -2,20 +2,21 @@
 # Modifier ce fichier suffit : le workflow sync-issue-form régénère automatiquement
 # .github/ISSUE_TEMPLATE/access-request.yml, et le workflow access.yml lit cette
 # liste pour valider les choix et accorder les droits.
+#
+# Chaque application a une liste `packages` : le grant 'pull' est accordé sur le
+# repo de CHAQUE package (le dernier segment du chemin GHCR = nom du repo).
+# Le mock (vcfa_mock_server) n'est PAS une application proposée : il est ajouté
+# comme package supplémentaire des applis qui en ont besoin en mode mock.
 applications:
   - name: oap
     repo: dso-conseils/oap
     doc: https://dso-conseils.fr/docs/oap/
-    package: ghcr.io/dso-conseils/oap
+    packages:
+      - ghcr.io/dso-conseils/oap
+      - ghcr.io/dso-conseils/vcfa_mock_server # mock, nécessaire pour oap en mode mock
   - name: oap-mandate
     repo: dso-conseils/oap-mandate
     doc: https://github.com/dso-conseils/oap-mandate/tree/main/documentations
-    package: ghcr.io/dso-conseils/oap-mandate
-  # - name: vcfa_integration
-  #   repo: dso-conseils/vcfa_integration
-  #   doc: https://github.com/dso-conseils/vcfa_integration/tree/main/documentations
-  #   package: ghcr.io/dso-conseils/vcfa_integration
-  - name: vcfa_mock_server
-    repo: dso-conseils/vcfa_mock_server
-    doc: https://github.com/dso-conseils/vcfa_mock_server/tree/main/documentations
-    package: ghcr.io/dso-conseils/vcfa_mock_server
+    packages:
+      - ghcr.io/dso-conseils/oap-mandate
+      - ghcr.io/dso-conseils/vcfa_mock_server # mock, nécessaire pour oap-mandate en mode mock

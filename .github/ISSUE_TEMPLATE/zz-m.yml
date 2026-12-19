@@ -1,0 +1,7 @@
+name: TestM md block
+description: test
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Texte simple.

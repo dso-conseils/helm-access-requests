@@ -1,0 +1,6 @@
+name: TestG md seul
+description: test
+body:
+  - type: markdown
+    attributes:
+      value: "Texte **markdown** avec `code`."

@@ -1,0 +1,21 @@
+# Source de vérité des applications proposées dans le formulaire de demande d'accès.
+# Modifier ce fichier suffit : le workflow sync-issue-form régénère automatiquement
+# .github/ISSUE_TEMPLATE/access-request.yml, et le workflow access.yml lit cette
+# liste pour valider les choix et accorder les droits.
+applications:
+  - name: oap
+    repo: dso-conseils/oap
+    doc: https://github.com/dso-conseils/oap/tree/main/documentations
+    package: ghcr.io/dso-conseils/oap
+  - name: oap-mandate
+    repo: dso-conseils/oap-mandate
+    doc: https://github.com/dso-conseils/oap-mandate/tree/main/documentations
+    package: ghcr.io/dso-conseils/oap-mandate
+  - name: vcfa_integration
+    repo: dso-conseils/vcfa_integration
+    doc: https://github.com/dso-conseils/vcfa_integration/tree/main/documentations
+    package: ghcr.io/dso-conseils/vcfa_integration
+  - name: vcfa_mock_server
+    repo: dso-conseils/vcfa_mock_server
+    doc: https://github.com/dso-conseils/vcfa_mock_server/tree/main/documentations
+    package: ghcr.io/dso-conseils/vcfa_mock_server

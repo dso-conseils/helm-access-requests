@@ -13,9 +13,7 @@ concurrency:
 env:
   ORG: dso-conseils
   API: https://api.github.com
-  # Applications proposées dans le formulaire (checkboxes) ; le grant 'pull'
-  # n'est fait que sur le repo de chaque application validée (label approved:<app>)
-  APPS: oap oap-mandate vcfa_integration vcfa_mock_server
+  # Liste des applications lue dans .github/applications.yml (source de vérité)
 
 jobs:
   triage:
@@ -25,14 +23,20 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v4
+      - name: Charger la liste des applications (applications.yml)
+        run: |
+          python3 -c "import yaml, json; apps = yaml.safe_load(open('.github/applications.yml', encoding='utf-8'))['applications']; json.dump(apps, open('apps.json', 'w')); print('APPS=' + ' '.join(a['name'] for a in apps))" >> "$GITHUB_ENV"
+
       - name: Labels + message de bienvenue + suivi des demandes
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
+            const appsList = JSON.parse(fs.readFileSync('apps.json', 'utf8'));
+            const names = appsList.map(a => a.name);
             const body = context.payload.issue.body || '';
             const apps = [...body.matchAll(/- \[x\] (\S+)/g)].map(m => m[1])
-              .filter(a => process.env.APPS.split(/\s+/).includes(a));
+              .filter(a => names.includes(a));
             const welcome = fs.readFileSync('.github/messages/welcome.md', 'utf8');
             await github.rest.issues.addLabels({
               owner: context.repo.owner, repo: context.repo.repo,
@@ -66,24 +70,28 @@ jobs:
       ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+      - name: Charger la liste des applications (applications.yml)
+        run: |
+          python3 -c "import yaml, json; apps = yaml.safe_load(open('.github/applications.yml', encoding='utf-8'))['applications']; json.dump(apps, open('apps.json', 'w')); print('APPS=' + ' '.join(a['name'] for a in apps))" >> "$GITHUB_ENV"
+
       - name: Appliquer le choix sur l'application (grant + suivi) ou le refus
         uses: actions/github-script@v7
-        env:
-          APPS: ${{ env.APPS }}
         with:
           script: |
             const fs = require('fs');
+            const appsList = JSON.parse(fs.readFileSync('apps.json', 'utf8'));
+            const names = appsList.map(a => a.name);
             const admin = github.getOctokit(process.env.ADMIN_TOKEN);
             const label = context.payload.label.name;
             const client = context.payload.issue.user.login;
             const issueNumber = context.issue.number;
             const owner = context.repo.owner, repo = context.repo.repo;
-            const doc = app => `https://github.com/${process.env.ORG}/${app}/tree/main/documentations`;
+            const doc = app => (appsList.find(a => a.name === app) || {}).doc || '';
 
             // Applis demandées (cases cochées du formulaire)
             const body = context.payload.issue.body || '';
             const apps = [...body.matchAll(/- \[x\] (\S+)/g)].map(m => m[1])
-              .filter(a => process.env.APPS.split(/\s+/).includes(a));
+              .filter(a => names.includes(a));
 
             // Labels déjà posés sur l'issue (état des choix)
             const issue = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
@@ -92,7 +100,7 @@ jobs:
             let changed = null; // {app, status: 'ok'|'ko'}
             if (label.startsWith('approved:')) {
               const app = label.slice('approved:'.length).trim();
-              if (!process.env.APPS.split(/\s+/).includes(app)) { core.setFailed(`Label invalide: ${label}`); return; }
+              if (!names.includes(app)) { core.setFailed(`Label invalide: ${label}`); return; }
               try {
                 await admin.rest.repos.addCollaborator({ owner: process.env.ORG, repo: app, username: client, permission: 'pull' });
               } catch (e) { if (![200, 201, 204].includes(e.status)) throw e; }

@@ -30,8 +30,12 @@ Un récapitulatif de la demande (état de chaque application) est maintenu à jo
 un commentaire de suivi de l'issue, et une notification e-mail est envoyée à chaque étape.
 
 Pour un compte extérieur à l'organisation, l'ajout comme collaborateur crée une
-**invitation en attente** : elle doit être acceptée (e-mail d'invitation GitHub ou
-cloche de notifications).
+**invitation en attente** par repo : elle doit être acceptée, au choix via l'e-mail
+d'invitation GitHub, la cloche de notifications, ou le **lien direct**
+`https://github.com/dso-conseils/<repo>/invitations` (à ouvrir en étant connecté au
+compte demandeur — connecté en un autre compte, le lien ne mène nulle part). Les
+liens directs des repos approuvés sont listés dans le commentaire de suivi de l'issue
+et dans le commentaire de procédure envoyé à la fermeture.
 
 ## 3. Procédure envoyée à la fermeture
 

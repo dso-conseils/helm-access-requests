@@ -88,6 +88,12 @@ jobs:
             const issueNumber = context.issue.number;
             const owner = context.repo.owner, repo = context.repo.repo;
             const doc = app => (appsList.find(a => a.name === app) || {}).doc || '';
+            const reposOf = app => {
+              const def = appsList.find(x => x.name === app) || {};
+              const pkgs = def.packages || [def.package] || [];
+              return [...new Set([(def.repo || '').split('/').pop(), ...pkgs.map(p => p.split('/').pop())])].filter(Boolean);
+            };
+            const inviteUrl = r => `https://github.com/${process.env.ORG}/${r}/invitations`;
 
             // Applis demandées (cases cochées du formulaire)
             const body = context.payload.issue.body || '';
@@ -128,7 +134,8 @@ jobs:
               if (globalApproved || labels.includes(`approved:${a}`)) {
                 const def = appsList.find(x => x.name === a) || {};
                 const pkgs = (def.packages || [def.package]).join(', ');
-                return `- \`${a}\` : ✅ accès accordé — packages : ${pkgs} — doc : ${doc(a)}`;
+                const invites = reposOf(a).map(inviteUrl).join(' — ');
+                return `- \`${a}\` : ✅ accès accordé — packages : ${pkgs} — invitations à accepter : ${invites} — doc : ${doc(a)}`;
               }
               if (labels.includes(`refused:${a}`) || labels.includes('rejected')) return `- \`${a}\` : ❌ refusé (voir commentaire de refus)`;
               return `- \`${a}\` : ⏳ en attente de validation`;
@@ -174,10 +181,28 @@ jobs:
             echo "Aucune application approuvée : pas de notification."
             exit 0
           fi
+          invite_links=$(python3 - "$approved" <<'PY'
+          import os, sys, yaml
+          approved = [a.strip() for a in sys.argv[1].split(',') if a.strip()]
+          apps = {a['name']: a for a in yaml.safe_load(open('.github/applications.yml', encoding='utf-8'))['applications']}
+          org = os.environ['ORG']
+          lines = []
+          for name in approved:
+              d = apps.get(name)
+              if not d: continue
+              pkgs = d.get('packages') or ([d['package']] if d.get('package') else [])
+              repos = sorted({(d.get('repo') or '').split('/')[-1]} | {p.split('/')[-1] for p in pkgs if p})
+              for r in repos:
+                  if r: lines.append(f'- https://github.com/{org}/{r}/invitations')
+          print('\n'.join(lines))
+          PY
+          )
           body=$(cat <<EOF
           Accès **approuvé** pour \`$CLIENT\` sur : \`$approved\` — **lecture seule sur les packages GHCR liés à ces repos**, **sans limite de temps**.
 
-          **1. Acceptez l'invitation de collaboration** reçue par e-mail GitHub (ou via la cloche de notifications) pour chaque repo approuvé.
+          **1. Acceptez l'invitation de collaboration** pour chaque repo approuvé — liens directs (à ouvrir en étant connecté au compte \`$CLIENT\`) :
+          $invite_links
+          (sinon : e-mail GitHub ou cloche de notifications)
 
           **2. Créez votre propre token** (aucun token ne vous est remis) :
           1. GitHub → avatar → **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**

@@ -1,0 +1,9 @@
+name: Test formulaire
+description: Template minimal de test
+body:
+  - type: input
+    id: test
+    attributes:
+      label: Champ test
+    validations:
+      required: true

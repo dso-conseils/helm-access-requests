@@ -1,0 +1,12 @@
+name: TestC md+input
+description: test
+body:
+  - type: markdown
+    attributes:
+      value: "Texte **markdown** avec `code`."
+  - type: input
+    id: champ
+    attributes:
+      label: Champ
+    validations:
+      required: true

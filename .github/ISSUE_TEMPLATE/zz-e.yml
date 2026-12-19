@@ -1,0 +1,14 @@
+name: TestE ta+input
+description: test
+body:
+  - type: textarea
+    id: usage
+    attributes:
+      label: Usage
+      description: "Champ libre."
+  - type: input
+    id: champ
+    attributes:
+      label: Champ
+    validations:
+      required: true

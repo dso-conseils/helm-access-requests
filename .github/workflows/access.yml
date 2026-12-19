@@ -76,13 +76,13 @@ jobs:
           python3 -c "import yaml, json; apps = yaml.safe_load(open('.github/applications.yml', encoding='utf-8'))['applications']; json.dump(apps, open('apps.json', 'w')); print('APPS=' + ' '.join(a['name'] for a in apps))" >> "$GITHUB_ENV"
 
       - name: Appliquer le choix sur l'application (grant + suivi) ou le refus
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
             const appsList = JSON.parse(fs.readFileSync('apps.json', 'utf8'));
             const names = appsList.map(a => a.name);
-            const admin = github.getOctokit(process.env.ADMIN_TOKEN);
+            const admin = getOctokit(process.env.ADMIN_TOKEN);
             const label = context.payload.label.name;
             const client = context.payload.issue.user.login;
             const issueNumber = context.issue.number;

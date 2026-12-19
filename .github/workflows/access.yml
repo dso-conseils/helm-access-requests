@@ -59,7 +59,8 @@ jobs:
   on-label:
     if: >-
       github.event_name == 'issues' && github.event.action == 'labeled' &&
-      (startsWith(github.event.label.name, 'approved:') ||
+      (github.event.label.name == 'approved' ||
+       startsWith(github.event.label.name, 'approved:') ||
        startsWith(github.event.label.name, 'refused:') ||
        github.event.label.name == 'rejected')
     runs-on: ubuntu-24.04
@@ -98,8 +99,9 @@ jobs:
             const labels = issue.data.labels.map(l => l.name);
 
             let changed = null; // {app, status: 'ok'|'ko'}
-            if (label.startsWith('approved:')) {
-              const app = label.slice('approved:'.length).trim();
+            const targets = label === 'approved' ? apps : label.startsWith('approved:') ? [label.slice('approved:'.length).trim()] : [];
+            if (targets.length) {
+              for (const app of targets) {
               if (!names.includes(app)) { core.setFailed(`Label invalide: ${label}`); return; }
               const def = appsList.find(a => a.name === app);
               const pkgs = def.packages || [def.package];
@@ -111,7 +113,8 @@ jobs:
                 } catch (e) { if (![200, 201, 204].includes(e.status)) throw e; }
                 core.info(`pull accordé à ${client} sur ${process.env.ORG}/${repo}`);
               }
-              changed = { app, status: 'ok' };
+              }
+              changed = { app: targets.join(','), status: 'ok' };
             } else if (label.startsWith('refused:') || label === 'rejected') {
               changed = { app: label.includes(':') ? label.split(':')[1].trim() : null, status: 'ko' };
             }
@@ -120,8 +123,9 @@ jobs:
             const comments = await github.rest.issues.listComments({ owner, repo, issue_number: issueNumber, per_page: 100 });
             const statusComment = comments.data.find(c => c.user.type === 'Bot' && c.body.includes('<!-- choix-acces'));
             const tmpl = fs.readFileSync('.github/messages/status.md', 'utf8');
+            const globalApproved = labels.includes('approved');
             const lineFor = a => {
-              if (labels.includes(`approved:${a}`)) {
+              if (globalApproved || labels.includes(`approved:${a}`)) {
                 const def = appsList.find(x => x.name === a) || {};
                 const pkgs = (def.packages || [def.package]).join(', ');
                 return `- \`${a}\` : ✅ accès accordé — packages : ${pkgs} — doc : ${doc(a)}`;
@@ -159,9 +163,13 @@ jobs:
           ISSUE: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
-          approved=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE" \
-            | jq -r '[.labels[].name | select(startswith("approved:")) | sub("approved:"; "")] | join(", ")')
+          issue_json=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/repos/$ORG/helm-access-requests/issues/$ISSUE")
+          approved=$(echo "$issue_json" | jq -r '[.labels[].name | select(startswith("approved:")) | sub("approved:"; "")] | join(", ")')
+          if echo "$issue_json" | jq -e '[.labels[].name] | index("approved")' >/dev/null; then
+            checked=$(echo "$issue_json" | jq -r '.body' | sed -n 's/^- \[x\] \(.*\)$/\1/p' | paste -sd, -)
+            approved=${approved:+$approved,}$checked
+          fi
           if [ -z "$approved" ]; then
             echo "Aucune application approuvée : pas de notification."
             exit 0

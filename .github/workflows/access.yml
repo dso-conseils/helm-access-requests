@@ -106,7 +106,7 @@ jobs:
               const def = appsList.find(a => a.name === app);
               const pkgs = def.packages || [def.package];
               // repo de chaque package = dernier segment du chemin GHCR
-              const repos = [...new Set([def.repo, ...pkgs.map(p => p.split('/').pop())])];
+              const repos = [...new Set([def.repo.split('/').pop(), ...pkgs.map(p => p.split('/').pop())])];
               for (const repo of repos) {
                 try {
                   await admin.rest.repos.addCollaborator({ owner: process.env.ORG, repo, username: client, permission: 'pull' });

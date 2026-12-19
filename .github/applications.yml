@@ -16,7 +16,7 @@ applications:
       - ghcr.io/dso-conseils/vcfa_mock_server # mock, nécessaire pour oap en mode mock
   - name: oap-mandate
     repo: dso-conseils/oap-mandate
-    doc: https://github.com/dso-conseils/oap-mandate/tree/main/documentations
+    doc: https://dso-conseils/docs/oap-mandate
     packages:
       - ghcr.io/dso-conseils/oap-mandate
       - ghcr.io/dso-conseils/vcfa_mock_server # mock, nécessaire pour oap-mandate en mode mock

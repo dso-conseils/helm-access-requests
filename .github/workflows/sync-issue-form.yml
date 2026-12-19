@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: sync-issue-form
@@ -19,20 +18,22 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Régénérer le template d'issue depuis applications.yml
+      - name: Régénérer la liste des applications dans le template (édition texte, pas de round-trip YAML)
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import yaml
+          import re, yaml
           apps = yaml.safe_load(open('.github/applications.yml', encoding='utf-8'))['applications']
-          tpl_path = '.github/ISSUE_TEMPLATE/access-request.yml'
-          tpl = yaml.safe_load(open(tpl_path, encoding='utf-8'))
-          for item in tpl['body']:
-              if item.get('id') == 'applications':
-                  item['attributes']['options'] = [a['name'] for a in apps]
-          with open(tpl_path, 'w', encoding='utf-8') as f:
-              f.write(yaml.safe_dump(tpl, allow_unicode=True, sort_keys=False))
-          print('template régénéré avec', len(apps), 'applications:', ', '.join(a['name'] for a in apps))
+          names = [a['name'] for a in apps]
+          p = '.github/ISSUE_TEMPLATE/access-request.yml'
+          s = open(p, encoding='utf-8').read()
+          # remplacer le bloc options: du checkbox 'applications'
+          pattern = re.compile(r'(id: applications\n    attributes:\n(?:.*\n)*?      options:\n)(?:        - .*\n)*')
+          block = '        options:\n' + ''.join(f'        - {n}\n' for n in names)
+          s2, count = pattern.subn(lambda m: m.group(1) + block[11:], s, count=1)
+          assert count == 1, 'bloc options du checkbox applications introuvable'
+          open(p, 'w', encoding='utf-8').write(s2)
+          print('template mis à jour:', ', '.join(names))
           PY
       - name: Commit si le template a changé
         run: |

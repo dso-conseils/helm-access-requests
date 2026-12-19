@@ -1,36 +1,35 @@
 name: Demande d'accès aux packages
-description: Demander un accès lecture seule (sans limite de temps) aux packages publiés
-  sur ghcr.io/dso-conseils
-title: Demande d'accès aux packages
-labels:
-- access-request
-- pending
+description: Demander un accès lecture seule (sans limite de temps) aux packages publiés sur ghcr.io/dso-conseils
+title: "Demande d'accès aux packages"
+
+labels: ["access-request", "pending"]
+
 body:
-- type: markdown
-  attributes:
-    value: 'Cochez **une ou plusieurs** applications : l''accès sera limité au repo
-      et aux packages GHCR de chaque application cochée. Chaque application est validée
-      **séparément** (label `approved:<application>`), avec son propre message.'
-- type: checkboxes
-  id: applications
-  attributes:
-    label: Applications concernées
-    description: Cochez chaque application indépendamment.
-    options:
-    - oap
-    - oap-mandate
-  validations:
-    required: true
-- type: input
-  id: societe
-  attributes:
-    label: Nom de la société
-    placeholder: ACME
-  validations:
-    required: true
-- type: textarea
-  id: usage
-  attributes:
-    label: Cas d'usage (facultatif)
-    description: 'Champ libre : questions, demandes de précisions ou de renseignements,
-      ou toute autre demande.'
+  - type: markdown
+    attributes:
+      value: "Cochez **une ou plusieurs** applications : l'accès sera limité au repo et aux packages GHCR de chaque application cochée. Chaque application est validée **séparément** (label `approved:<application>`)."
+
+  - type: checkboxes
+    id: applications
+    attributes:
+      label: Applications concernées
+      description: Cochez chaque application indépendamment.
+      options:
+        - oap
+        - oap-mandate
+    validations:
+      required: true
+
+  - type: input
+    id: societe
+    attributes:
+      label: Nom de la société
+      placeholder: ACME
+    validations:
+      required: true
+
+  - type: textarea
+    id: usage
+    attributes:
+      label: Cas d'usage (facultatif)
+      description: "Champ libre : questions, demandes de précisions ou de renseignements, ou toute autre demande."

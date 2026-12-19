@@ -20,3 +20,5 @@ applications:
     packages:
       - ghcr.io/dso-conseils/oap-mandate
       - ghcr.io/dso-conseils/vcfa_mock_server # mock, nécessaire pour oap-mandate en mode mock
+
+# Les labels approved:<app> / refused:<app> sont créés automatiquement par sync-issue-form à chaque modification de ce fichier.

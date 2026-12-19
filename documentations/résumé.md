@@ -8,7 +8,7 @@
 | **Technos** | GitHub Actions (runner ubuntu-24.04) — packages majeurs :<br>- actions/github-script@v7 (job triage), @v9 (job on-label) |
 | **Déploiement** (modes utilisateur final) | aucun mode local/docker/helm/k8s — portail GitHub (issue form) ; guide : [utilisation.md](utilisation.md) |
 | **Tests** | aucun (0 fichiers) — vérifié en conditions réelles par issues de test |
-| **GitHub** | [https://github.com/dso-conseils/helm-access-requests.git (public)](https://github.com/dso-conseils/helm-access-requests.git (public))<br>- versions (tags git) : aucune<br>- synchro main : `[à jour]` |
+| **GitHub** | [https://github.com/dso-conseils/helm-access-requests.git (public)](https://github.com/dso-conseils/helm-access-requests.git (public))<br>- versions (tags git) : v1.0.0<br>- synchro main : `[à jour]` |
 | **Dépendances amont** | aucun (portail sans code applicatif) |
 | **Artefacts publiés** | aucun |
 | **Fichiers inter-répertoires** | aucun |

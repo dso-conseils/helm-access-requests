@@ -5,9 +5,11 @@ on:
     branches: [main]
     paths:
       - '.github/applications.yml'
+  workflow_dispatch:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: sync-issue-form
@@ -35,6 +37,26 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s2)
           print('template mis à jour:', ', '.join(names))
           PY
+      - name: Pré-créer les labels approved:<app> / refused:<app>
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORG: dso-conseils
+          API: https://api.github.com
+        run: |
+          set -euo pipefail
+          for app in $(python3 -c "import yaml; print(' '.join(a['name'] for a in yaml.safe_load(open('.github/applications.yml', encoding='utf-8'))['applications']))"); do
+            for prefix in approved refused; do
+              label="$prefix:$app"
+              code=$(curl -s -o /dev/null -w '%{http_code}' -X POST                 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json"                 "$API/repos/$ORG/helm-access-requests/labels"                 -d "$(jq -n --arg n "$label" --arg d "$prefix pour $app" '{name:$n, color:"ededed", description:$d}')")
+              if [ "$code" = "201" ] || [ "$code" = "422" ]; then
+                echo "label $label OK (HTTP $code)"
+              else
+                echo "::error::échec création label $label (HTTP $code)"
+                exit 1
+              fi
+            done
+          done
+
       - name: Commit si le template a changé
         run: |
           if ! git diff --quiet -- .github/ISSUE_TEMPLATE/access-request.yml; then

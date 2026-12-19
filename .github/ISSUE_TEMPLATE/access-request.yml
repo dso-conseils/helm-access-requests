@@ -19,7 +19,6 @@ body:
     options:
     - oap
     - oap-mandate
-    - vcfa_mock_server
   validations:
     required: true
 - type: input

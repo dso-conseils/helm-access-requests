@@ -25,16 +25,15 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v4
-      - name: Labels + message de bienvenue aléatoire
+      - name: Labels + message de bienvenue + suivi des demandes
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            const welcomes = fs.readFileSync('.github/messages/welcome.txt', 'utf8')
-              .split('\n').map(s => s.trim()).filter(Boolean);
-            const welcome = welcomes[Math.floor(Math.random() * welcomes.length)];
             const body = context.payload.issue.body || '';
-            const apps = [...body.matchAll(/- \[x\] (\S+)/g)].map(m => m[1]);
+            const apps = [...body.matchAll(/- \[x\] (\S+)/g)].map(m => m[1])
+              .filter(a => process.env.APPS.split(/\s+/).includes(a));
+            const welcome = fs.readFileSync('.github/messages/welcome.md', 'utf8');
             await github.rest.issues.addLabels({
               owner: context.repo.owner, repo: context.repo.repo,
               issue_number: context.issue.number,
@@ -43,19 +42,22 @@ jobs:
             await github.rest.issues.createComment({
               owner: context.repo.owner, repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: [
-                welcome,
-                '',
-                `Applications demandées : ${apps.length ? apps.map(a => `\`${a}\``).join(', ') : '(aucune cochée)'}.`,
-                'Chaque application sera validée séparément par DSO Conseils (label `approved:<application>`), avec son propre message.',
-                'Vous serez notifié par e-mail à chaque étape.',
-              ].join('\n'),
+              body: welcome,
+            });
+            const lines = apps.map(a => `- \`${a}\` : ⏳ en attente de validation`).join('\n');
+            const status = fs.readFileSync('.github/messages/status.md', 'utf8').replace('{{LINES}}', lines);
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: status,
             });
 
-  grant:
+  on-label:
     if: >-
       github.event_name == 'issues' && github.event.action == 'labeled' &&
-      startsWith(github.event.label.name, 'approved:')
+      (startsWith(github.event.label.name, 'approved:') ||
+       startsWith(github.event.label.name, 'refused:') ||
+       github.event.label.name == 'rejected')
     runs-on: ubuntu-24.04
     permissions:
       issues: write
@@ -64,7 +66,7 @@ jobs:
       ADMIN_TOKEN: ${{ secrets.ACCESS_ADMIN_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Grant pull sur le repo de l'application validée + message associé
+      - name: Appliquer le choix sur l'application (grant + suivi) ou le refus
         uses: actions/github-script@v7
         env:
           APPS: ${{ env.APPS }}
@@ -72,53 +74,57 @@ jobs:
           script: |
             const fs = require('fs');
             const admin = github.getOctokit(process.env.ADMIN_TOKEN);
-            const app = context.payload.label.name.slice('approved:'.length).trim();
-            if (!process.env.APPS.split(/\s+/).includes(app)) {
-              core.setFailed(`Label invalide: ${context.payload.label.name} (attendu approved:<app> avec app dans ${process.env.APPS})`);
-              return;
-            }
-            const client = context.payload.issue.user.login;
-            try {
-              await admin.rest.repos.addCollaborator({
-                owner: process.env.ORG, repo: app, username: client, permission: 'pull',
-              });
-            } catch (e) {
-              if (e.status !== 201 && e.status !== 204 && e.status !== 200) throw e;
-            }
-            core.info(`pull accordé à ${client} sur ${process.env.ORG}/${app}`);
-            let msg;
-            try { msg = fs.readFileSync(`.github/messages/approved/${app}.md`, 'utf8'); }
-            catch { msg = fs.readFileSync('.github/messages/approved/default.md', 'utf8'); }
-            msg = msg.replaceAll('{{APP}}', app);
-            await github.rest.issues.createComment({
-              owner: context.repo.owner, repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: msg,
-            });
-
-  refuse:
-    if: >-
-      github.event_name == 'issues' && github.event.action == 'labeled' &&
-      (github.event.label.name == 'rejected' || startsWith(github.event.label.name, 'refused:'))
-    runs-on: ubuntu-24.04
-    permissions:
-      issues: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Message de refus (éditable)
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
             const label = context.payload.label.name;
-            const app = label.includes(':') ? label.split(':')[1].trim() : null;
-            let msg = fs.readFileSync('.github/messages/reject.md', 'utf8');
-            msg = msg.replaceAll('{{APPS}}', app ? `\`${app}\`` : 'demandée');
-            await github.rest.issues.createComment({
-              owner: context.repo.owner, repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: msg,
-            });
+            const client = context.payload.issue.user.login;
+            const issueNumber = context.issue.number;
+            const owner = context.repo.owner, repo = context.repo.repo;
+            const doc = app => `https://github.com/${process.env.ORG}/${app}/tree/main/documentations`;
+
+            // Applis demandées (cases cochées du formulaire)
+            const body = context.payload.issue.body || '';
+            const apps = [...body.matchAll(/- \[x\] (\S+)/g)].map(m => m[1])
+              .filter(a => process.env.APPS.split(/\s+/).includes(a));
+
+            // Labels déjà posés sur l'issue (état des choix)
+            const issue = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
+            const labels = issue.data.labels.map(l => l.name);
+
+            let changed = null; // {app, status: 'ok'|'ko'}
+            if (label.startsWith('approved:')) {
+              const app = label.slice('approved:'.length).trim();
+              if (!process.env.APPS.split(/\s+/).includes(app)) { core.setFailed(`Label invalide: ${label}`); return; }
+              try {
+                await admin.rest.repos.addCollaborator({ owner: process.env.ORG, repo: app, username: client, permission: 'pull' });
+              } catch (e) { if (![200, 201, 204].includes(e.status)) throw e; }
+              core.info(`pull accordé à ${client} sur ${process.env.ORG}/${app}`);
+              changed = { app, status: 'ok' };
+            } else if (label.startsWith('refused:') || label === 'rejected') {
+              changed = { app: label.includes(':') ? label.split(':')[1].trim() : null, status: 'ko' };
+            }
+
+            // Mettre à jour le commentaire de suivi (marker choix-acces)
+            const comments = await github.rest.issues.listComments({ owner, repo, issue_number: issueNumber, per_page: 100 });
+            const statusComment = comments.data.find(c => c.user.type === 'Bot' && c.body.includes('<!-- choix-acces'));
+            const tmpl = fs.readFileSync('.github/messages/status.md', 'utf8');
+            const lineFor = a => {
+              if (labels.includes(`approved:${a}`)) return `- \`${a}\` : ✅ accès accordé — doc : ${doc(a)}`;
+              if (labels.includes(`refused:${a}`) || labels.includes('rejected')) return `- \`${a}\` : ❌ refusé (voir commentaire de refus)`;
+              return `- \`${a}\` : ⏳ en attente de validation`;
+            };
+            const lines = apps.map(lineFor).join('\n');
+            const newStatus = tmpl.replace('{{LINES}}', lines);
+            if (statusComment) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: statusComment.id, body: newStatus });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body: newStatus });
+            }
+
+            // Refus : poster le message prérempli (champ Raison à compléter par le valideur)
+            if (changed && changed.status === 'ko') {
+              const app = changed.app || apps[0] || 'demande';
+              const msg = fs.readFileSync('.github/messages/reject.md', 'utf8').replaceAll('{{APP}}', app);
+              await github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body: msg });
+            }
 
   notify-on-close:
     if: >-

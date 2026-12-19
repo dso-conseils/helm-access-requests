@@ -1,9 +1,9 @@
 Bonjour,
 
-Après examen, votre demande d'accès pour **{{APPS}}** est **refusée** pour le moment.
+Après examen, votre demande d'accès pour **{{APP}}** est **refusée**.
 
-Motif (éditable dans `.github/messages/reject.md`) : accès non justifié par le cas d'usage fourni / société non reconnue.
+**Raison :** *(à compléter par le valideur en éditant ce commentaire)*
 
-Vous pouvez rouvrir cette issue avec des informations complémentaires.
+Vous pouvez rouvrir cette issue avec des éléments complémentaires.
 
 L'équipe DSO Conseils.

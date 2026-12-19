@@ -1,6 +1,0 @@
-name: TestI md simple
-description: test
-body:
-  - type: markdown
-    attributes:
-      value: Texte simple.

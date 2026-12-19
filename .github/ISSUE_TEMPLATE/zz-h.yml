@@ -1,9 +1,0 @@
-name: TestH cb sans validations
-description: test
-body:
-  - type: checkboxes
-    id: apps
-    attributes:
-      label: Apps
-      options:
-        - oap

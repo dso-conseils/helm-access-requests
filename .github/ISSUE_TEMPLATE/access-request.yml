@@ -7,7 +7,8 @@ labels: ["access-request", "pending"]
 body:
   - type: markdown
     attributes:
-      value: "Cochez **une ou plusieurs** applications : l'accès sera limité au repo et aux packages GHCR de chaque application cochée. Chaque application est validée **séparément** (label `approved:<application>`)."
+      value: |
+        Cochez **une ou plusieurs** applications : l'accès sera limité au repo et aux packages GHCR de chaque application cochée. Chaque application est validée **séparément** (label `approved:<application>`).
 
   - type: checkboxes
     id: applications
@@ -15,8 +16,8 @@ body:
       label: Applications concernées
       description: Cochez chaque application indépendamment.
       options:
-        - oap
-        - oap-mandate
+        - label: oap
+        - label: oap-mandate
     validations:
       required: true
 

@@ -1,7 +1,0 @@
-name: TestK md avec label
-description: test
-body:
-  - type: markdown
-    attributes:
-      label: Note
-      value: Texte simple.

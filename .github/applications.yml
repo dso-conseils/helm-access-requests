@@ -5,16 +5,16 @@
 applications:
   - name: oap
     repo: dso-conseils/oap
-    doc: https://github.com/dso-conseils/oap/tree/main/documentations
+    doc: https://dso-conseils.fr/docs/oap/
     package: ghcr.io/dso-conseils/oap
   - name: oap-mandate
     repo: dso-conseils/oap-mandate
     doc: https://github.com/dso-conseils/oap-mandate/tree/main/documentations
     package: ghcr.io/dso-conseils/oap-mandate
-  - name: vcfa_integration
-    repo: dso-conseils/vcfa_integration
-    doc: https://github.com/dso-conseils/vcfa_integration/tree/main/documentations
-    package: ghcr.io/dso-conseils/vcfa_integration
+  # - name: vcfa_integration
+  #   repo: dso-conseils/vcfa_integration
+  #   doc: https://github.com/dso-conseils/vcfa_integration/tree/main/documentations
+  #   package: ghcr.io/dso-conseils/vcfa_integration
   - name: vcfa_mock_server
     repo: dso-conseils/vcfa_mock_server
     doc: https://github.com/dso-conseils/vcfa_mock_server/tree/main/documentations
